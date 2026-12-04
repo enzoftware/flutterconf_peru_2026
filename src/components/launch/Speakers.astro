@@ -1,0 +1,51 @@
+---
+/**
+ * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json), with no talk yet,
+ * plus a closing card that sends people to the sign-up form. Cards are a plain grid at every width.
+ */
+import { Picture } from 'astro:assets';
+import Neon from '../Neon.astro';
+import Dash from '../Dash.astro';
+import Floater from '../Floater.astro';
+import { sparkle, starburst } from '../../lib/art';
+import { tilt } from '../../lib/palette';
+import { list } from '../../lib/content';
+const speakers = await list('speakers');
+// Card accents: the light Flutter accents only, so ink text and the shadow both read on the purple section.
+const ACC = ['#1CDAC5', '#FFF275', '#8FC2FF', '#F25D50'];
+const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perfil');
+---
+<section class="z sk" id="ponentes" style="--a:#3A0B91;--b:#3A0B91">
+  <Floater svg={starburst(12, '#FFF275', '#021C3F')} x="91%" y="110px" w={56} spd={-240} rot={140} />
+  <Floater svg={sparkle('#1CDAC5')} x="5%" y="240px" w={36} spd={-200} rot={-90} />
+  <div class="wrap">
+    <span class="kick" data-r="up" style="--kc:#FFF275">Ponentes confirmados</span>
+    <h2 data-r="pop"><Neon text={'¿Quién sube\nal escenario?'} /></h2>
+    <p class="skl" data-r="up">Estos son los primeros nombres. Las charlas las anunciamos pronto.</p>
+    <ul class="skg">
+      {speakers.map((s, i) => (
+        <li class="skc" data-r="up" style={`--k:${ACC[i % ACC.length]};--rt:${tilt(i)};--d:${i * 0.08}s`}>
+          <div class="skc-ph">
+            {s.photo
+              ? <Picture src={s.photo} alt={`Foto de ${s.name}`} widths={[240, 400, 600]} sizes="(max-width: 759px) 112px, 280px" formats={['avif', 'webp']} loading="lazy" style={s.focus && `object-position:${s.focus}`} />
+              : <Dash flag={false} />}
+            {s.badge && <span class="skc-b">{s.badge}</span>}
+          </div>
+          <h3>{s.name}</h3>
+          <p class="skc-r">{s.role}<b>{s.company}</b></p>
+          <p class="skc-bio">{s.bio}</p>
+          <div class="skc-f">
+            <span class="skc-t">{s.talk ?? 'Charla por anunciar'}</span>
+            <a href={s.link} target="_blank" rel="noopener" aria-label={`${network(s.link)} de ${s.name} (se abre en otra pestaña)`} data-ev="speaker_link_click" data-ev-label={s.name}>{network(s.link)} ↗</a>
+          </div>
+        </li>
+      ))}
+      <li class="skc skc-more" data-r="up" style={`--k:${ACC[speakers.length % ACC.length]};--rt:${tilt(speakers.length)};--d:${speakers.length * 0.08}s`}>
+        <div class="skc-md" aria-hidden="true"><Dash flag={false} /></div>
+        <h3>¿Quién más viene?</h3>
+        <p>Revelamos nuevos nombres en las próximas semanas. Regístrate y te avisamos primero.</p>
+        <a class="bt sm" href="#registro" data-ev="cta_click" data-ev-label="speakers_register">Avísame primero</a>
+      </li>
+    </ul>
+  </div>
+</section>

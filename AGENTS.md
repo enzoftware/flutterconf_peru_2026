@@ -5,7 +5,7 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) working on this rep
 ## What this is
 
 - **FlutterConf Perú 2026** landing page: one day of Flutter and Dart. Saturday 19 December 2026, 9:00–15:00, at Bloom Tower (Flora Tristán 310, 16th floor), Magdalena del Mar, Lima.
-- **Launch mode (since November 2026):** `/` is a short launch landing with only the confirmed facts (date and venue), a sign-up form ("Avísame primero") that writes to a Google Sheet, and social links. `/` is the only page of the landing: nothing links to another path. The full landing (speakers, agenda, tickets, FAQ) is parked in `src/pages/_full-landing/`, which Astro never routes because of the `_` prefix. When that content is real, move it back to `src/pages/index.astro` and drop the `noindex` prop.
+- **Launch mode (since November 2026):** `/` is a short launch landing with only the confirmed facts (date, venue and confirmed speakers, without talks yet), a sign-up form ("Avísame primero") that writes to a Google Sheet, and social links. `/` is the only page of the landing: nothing links to another path. The full landing (speakers, agenda, tickets, FAQ) is parked in `src/pages/_full-landing/`, which Astro never routes because of the `_` prefix. When that content is real, move it back to `src/pages/index.astro` and drop the `noindex` prop.
 - **The Chicha Dash design system** in `brand/`: tokens, the FlutterChicha font, Dash and ornament SVGs, component guidelines and social media templates. It is also published as a page at `/brand/`, with live fonts, components and downloads.
 - Site copy is in **Spanish (Peru)** and uses "tú". Code, comments and these docs are in English.
 
@@ -67,9 +67,9 @@ src/
   data/event.json           Event facts: date, hours, venue, links
   components/*.astro        One component per landing section + Neon, Chicha, Dash, Floater, Ribbon, KitLayers
   components/brand/         Pieces of the brand page
-  pages/index.astro         The launch landing (date, venue, sign-up, social)
+  pages/index.astro         The launch landing (date, venue, confirmed speakers, sign-up, social)
   pages/_full-landing/      The full landing, parked and not routed until speakers/agenda/tickets are real
-  components/launch/        Launch landing sections (hero + countdown, venue fan, save the date, sign-up form, follow)
+  components/launch/        Launch landing sections (hero + countdown, venue fan, confirmed speakers, save the date, sign-up form, follow)
   content/venue.json        Venue photo cards (photos in src/content/venue/; placeholders until then)
   lib/registration.ts       Sign-up validation shared by the form and mirrored in integrations/google-sheets/Code.gs
   scripts/analytics.ts      PostHog loader (no npm dependency, loads when idle), cookie consent and track() for custom events
@@ -138,5 +138,5 @@ Each sponsor gets its own deck at `/decks/<slug>/`, built from `src/content/deck
 
 ## Not done yet (good next tasks)
 
-- Real speakers, photos, sponsor logos, ticket and CFP links (placeholders today).
+- Talks for the confirmed speakers (`talk` in `src/content/speakers.json`), more speakers, sponsor logos, ticket and CFP links.
 - Subset the FlutterChicha WOFF2s to the glyphs used, and self-host Bungee and Rubik.
