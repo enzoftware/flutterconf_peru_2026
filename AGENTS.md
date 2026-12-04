@@ -5,7 +5,7 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) working on this rep
 ## What this is
 
 - **FlutterConf Perú 2026** landing page: one day of Flutter and Dart. Saturday 19 December 2026, 9:00–15:00, at Bloom Tower (Flora Tristán 310, 16th floor), Magdalena del Mar, Lima.
-- **Launch mode (since November 2026):** `/` is a short launch landing with only the confirmed facts (date, venue and confirmed speakers, without talks yet), a sign-up form ("Avísame primero") that writes to a Google Sheet, and social links. `/` is the only page of the landing: nothing links to another path. The full landing (speakers, agenda, tickets, FAQ) is parked in `src/pages/_full-landing/`, which Astro never routes because of the `_` prefix. When that content is real, move it back to `src/pages/index.astro` and drop the `noindex` prop.
+- **Launch mode:** `/` includes the date, venue and confirmed speakers (without talks yet), the 360Pay checkout (`#entradas`, with `#registro` kept as an anchor alias), and social links. The checkout replaces the former "Avísame primero" newsletter section and keeps its two-column layout with Dash above the form. It sells one entry at the confirmed single price of S/30 per person from `src/content/tickets.json`, with no ticket-type selector. It requires the Cloudflare Worker, D1 and Business credentials; GitHub Pages serves static content only. `/` is the only page of the landing: nothing links to another path. The full landing (speakers, agenda, FAQ) is parked in `src/pages/_full-landing/`, which Astro never routes because of the `_` prefix. When that content is real, move it back to `src/pages/index.astro` and drop the `noindex` prop.
 - **The Chicha Dash design system** in `brand/`: tokens, the FlutterChicha font, Dash and ornament SVGs, component guidelines and social media templates. It is also published as a page at `/brand/`, with live fonts, components and downloads.
 - Site copy is in **Spanish (Peru)** and uses "tú". Code, comments and these docs are in English.
 
@@ -29,12 +29,14 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) working on this rep
 | `npm run preview:cf` | Serve `dist/` with the Cloudflare Worker runtime at `http://localhost:8787/` (run `build:cf` first) |
 | `npm run deploy:cf` | `build:cf`, then `wrangler deploy` to the `flutterconf-peru-2026` Worker (needs `npx wrangler login`). CI does this on every published GitHub release (`deploy-cloudflare.yml`) |
 | `npm run tokens` | Regenerate `brand/tokens/tokens.css` from `brand/tokens/tokens.json` |
-| `npm test` | Sign-up validation and `Code.gs` tests (Node test runner, no dependencies) |
+| `npm test` | Sign-up validation, `Code.gs` and 360Pay tests (Node test runner + built-in SQLite) |
 | `npm run check:keys` | Check the `.env` keys against PostHog and the Apps Script endpoint (prints no secrets, writes no rows) |
 | `npm run evidence -- --at "top,#registro"` | Screenshot sections of a running preview at desktop and 390 px into `exports/evidence/`, for PR evidence (scrolls so the engine reveals them) |
 | `npm run social` | Regenerate the link-preview PNGs (`public/social/`) and the Dash icons from `src/data/event.json`. The title uses the neon Monchila lettering, so install Monchila first (`brand/fonts/monchila/README.md`); without it the title falls back to FlutterChicha. Needs Chrome and internet for Bungee |
 
 **Keys:** copy `.env.example` to `.env`. `PUBLIC_POSTHOG_KEY`, `PUBLIC_POSTHOG_HOST` and `PUBLIC_REGISTER_ENDPOINT` are optional and typed in `astro.config.mjs` (`env.schema`, read through `astro:env/client`). The deploy reads them from repository secrets. Cookies need consent: `src/components/CookieBanner.astro` (Aceptar = PostHog with cookies, Rechazar or no answer = cookieless, nothing stored on the device). Visits without Aceptar only count if **Enable cookieless tracking** is on in PostHog (Settings → Project → Web analytics). On flutterperu.com, `build:cf` points `PUBLIC_POSTHOG_HOST` at `/ingest`, a reverse proxy to PostHog US in `worker/index.js`, so ad blockers don't drop visits. Never commit `.env`, and never put private keys (PostHog `phx_…`, Google service accounts) in a `PUBLIC_` variable, because they ship in the page.
+
+**360Pay:** keep `STUDIO_API_KEY`, `STUDIO_WORKSPACE_ID`, `STUDIO_PAYMENT_PREFIX` and `STUDIO_WEBHOOK_SECRET` only in `.dev.vars` / Cloudflare Worker secrets. Never use `PUBLIC_` variables for them. Apply D1 migrations before running the checkout. Setup: `integrations/360pay/README.md`. Preserve order price/request snapshots, idempotent `external_ref` replays and native array webhook signatures; `pending_confirmation` is not paid.
 
 Before you finish a change, run `npm run build`. It must end with `0 errors`.
 
@@ -58,7 +60,10 @@ brand/                      Design system (source of truth for anything visual)
   tools/tokens/             tokens.json → tokens.css
   brand-book.md             Brand book (Spanish)
 scripts/                    Node tools: social-images (link previews), evidence (PR screenshots), deck-pdf, check-keys
-worker/index.js             Cloudflare Worker script: the /ingest PostHog reverse proxy (everything else is static assets)
+worker/index.js             Cloudflare Worker: /ingest PostHog proxy and /api/payments/* routes
+worker/payments.js          360Pay issuance, authenticated status, signed webhooks and D1 persistence
+worker/migrations/          D1 schema; apply locally/remotely before using payments
+integrations/360pay/        Business configuration and deployment instructions
 .claude/skills/pr-evidence/ How agents capture and upload PR evidence with gh image
 src/
   content/*.json            Editable content: speakers, agenda, tickets, sponsors, FAQ…
@@ -67,9 +72,9 @@ src/
   data/event.json           Event facts: date, hours, venue, links
   components/*.astro        One component per landing section + Neon, Chicha, Dash, Floater, Ribbon, KitLayers
   components/brand/         Pieces of the brand page
-  pages/index.astro         The launch landing (date, venue, confirmed speakers, sign-up, social)
+  pages/index.astro         The launch landing (date, venue, confirmed speakers, checkout, social)
   pages/_full-landing/      The full landing, parked and not routed until speakers/agenda/tickets are real
-  components/launch/        Launch landing sections (hero + countdown, venue fan, confirmed speakers, save the date, sign-up form, follow)
+  components/launch/        Launch landing sections (hero + countdown, venue fan, confirmed speakers, save the date, checkout, follow)
   content/venue.json        Venue photo cards (photos in src/content/venue/; placeholders until then)
   lib/registration.ts       Sign-up validation shared by the form and mirrored in integrations/google-sheets/Code.gs
   scripts/analytics.ts      PostHog loader (no npm dependency, loads when idle), cookie consent and track() for custom events

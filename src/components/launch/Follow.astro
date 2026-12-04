@@ -32,12 +32,12 @@ const social = await list('social');
       <h2 data-r="pop"><Neon text={'¡Nos vemos\nen Lima!'} /></h2>
       <p class="fin-d" data-r="up">{event.dateLong} · {event.venue}</p>
       <div class="spot" data-land data-r="pop"><div class="perched"><Dash /></div></div>
-      <div data-r="up"><a class="bt" href="#registro" data-ev="cta_click" data-ev-label="finale_register">Avísame primero</a></div>
+      <div data-r="up"><a class="bt" href="#entradas" data-ev="cta_click" data-ev-label="finale_tickets">Comprar mi entrada</a></div>
     </div>
     <footer>
       <span>{event.name} · Hecho por la comunidad</span>
       <nav aria-label="Pie de página">
-        <a href="#sede">La sede</a><a href="#fecha">La fecha</a><a href="#registro">Registro</a>
+        <a href="#sede">La sede</a><a href="#fecha">La fecha</a><a href="#entradas">Entradas</a>
         {PUBLIC_POSTHOG_KEY && <button type="button" class="ck-open" data-cookie-settings>Cookies</button>}
       </nav>
     </footer>

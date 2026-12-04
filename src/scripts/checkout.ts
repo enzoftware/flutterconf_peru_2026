@@ -1,0 +1,256 @@
+import { paymentOptions, selectedPaymentOption, paymentQR } from '../lib/payment-links';
+
+interface Order {
+  ticket: string;
+  amount: number;
+  currency: 'PEN';
+  status: 'creating' | 'active' | 'pending_confirmation' | 'paid' | 'voided';
+  payment_coupon_code: string | null;
+  payment_url: string | null;
+  bank_deeplinks?: Record<string, string | null>;
+}
+
+const root = document.querySelector<HTMLElement>('[data-checkout]');
+if (root) {
+  const el = <T extends HTMLElement = HTMLElement>(selector: string): T => root.querySelector<T>(selector)!;
+  const form = el<HTMLFormElement>('[data-checkout-form]');
+  const fields = el<HTMLFieldSetElement>('[data-fields]');
+  const error = el('[data-payment-error]');
+  const result = el('[data-payment-result]');
+  const confirmation = el('[data-payment-confirmed]');
+  const availability = el('[data-availability]');
+  const create = el<HTMLButtonElement>('[data-create]');
+  const STORAGE = 'fcp-360pay-order-v1';
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  // Session storage lets this tab resume a reload. The recovery token never goes into URLs or analytics.
+  let token = '';
+  try { token = sessionStorage.getItem(STORAGE) ?? ''; } catch { /* private mode */ }
+  if (!UUID.test(token)) token = '';
+  let lockedBuyer: Record<string, string | boolean> | null = null;
+  let active: Order | null = null;
+  let busy = false;
+  let enabled = false;
+  let lastRefresh = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let awaitingPayment = Boolean(token);
+  let failures = 0;
+  let qrTarget: string | null = null;
+  let selectedBankId: string | null = null;
+  try { selectedBankId = sessionStorage.getItem(`${STORAGE}-bank`); } catch { /* private mode */ }
+  const messages: Record<string, string> = {
+    name: 'Revisa el nombre: usa letras, espacios, puntos o guiones.',
+    email: 'Escribe un correo válido.',
+    role: 'Elige la opción que mejor te describe.',
+    consent: 'Acepta el uso de tus datos para gestionar tu entrada.',
+    ticket: 'Actualiza la página para generar el código de tu entrada.',
+    disabled: 'La venta todavía no está disponible. Vuelve a intentarlo más tarde.',
+    rate_limited: 'Has realizado varios intentos. Espera unos minutos y vuelve a consultar.',
+    order_conflict: 'Este intento ya tiene otros datos. Recarga la página para recuperar la orden original.',
+    provider_conflict: 'No pudimos emitir el código. Conservamos tu intento; consulta con la organización antes de iniciar otro.',
+    provider_unavailable: 'El servicio de pagos no está disponible. Intenta otra vez: conservamos el mismo intento.',
+    code_unavailable: 'No pudimos reservar tu código. Intenta otra vez en un momento.',
+    not_found: 'No encontramos una orden guardada para este intento.',
+  };
+  const showError = (code: string) => { error.textContent = messages[code] ?? 'No pudimos conectar con el servicio. Intenta otra vez: conservaremos el mismo cobro.'; };
+  const api = async (method: string, body?: Record<string, string | boolean>) => {
+    const response = await fetch('/api/payments/order', {
+      method, cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error ?? 'server');
+    return data.order as Order;
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    if (!awaitingPayment || !token || document.hidden || !navigator.onLine) return;
+    if (active && ['paid', 'voided'].includes(active.status)) return;
+    // Keep waiting automatically; transient outages back off to at most one check per minute.
+    timer = setTimeout(() => void check(), 15000 * 2 ** Math.min(failures, 2));
+  };
+  const text = (selector: string, value: string) => {
+    const target = el(selector);
+    if (target.textContent !== value) target.textContent = value;
+  };
+  const renderBanks = (order: Order) => {
+    const options = paymentOptions(order);
+    const selected = selectedPaymentOption(options, selectedBankId);
+    selectedBankId = selected?.id ?? null;
+    root.querySelectorAll<HTMLInputElement>('[name="payment_bank"]').forEach((input) => {
+      const available = options.some((option) => option.id === input.value);
+      input.disabled = !available;
+      input.checked = input.value === selectedBankId;
+      input.closest<HTMLElement>('[data-bank-option]')!.hidden = !available;
+    });
+    el('[data-bank-picker]').hidden = options.length === 0;
+    el('[data-selected-bank]').hidden = !selected;
+    el('[data-bank-unavailable]').hidden = options.length > 0;
+    if (!selected) return;
+    const link = el<HTMLAnchorElement>('[data-bank-open]');
+    const guided = selected.mode === 'steps';
+    el('[data-bank-digital]').hidden = guided || !selected.url;
+    el('[data-bank-manual]').hidden = !guided;
+    root.querySelectorAll<HTMLElement>('[data-bank-steps]').forEach((panel) => {
+      panel.hidden = panel.dataset.bankSteps !== selected.id;
+    });
+    const amount = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', currencyDisplay: 'code' }).format(order.amount);
+    root.querySelectorAll<HTMLElement>('[data-step-amount]').forEach((target) => {
+      if (target.textContent !== amount) target.textContent = amount;
+    });
+    if (guided || !selected.url) {
+      link.removeAttribute('href');
+      return;
+    }
+    link.href = selected.url;
+    text('[data-bank-open]', `Abrir ${selected.label}`);
+    text('[data-bank-instructions]', `Abre ${selected.label} en tu celular para completar el pago.`);
+    text('[data-bank-label]', selected.label);
+    const image = el<HTMLImageElement>('[data-qr]');
+    image.alt = `QR para pagar con ${selected.label} desde tu celular`;
+    if (qrTarget !== selected.url) {
+      image.src = paymentQR(selected.url);
+      qrTarget = selected.url;
+    }
+  };
+  el('[data-bank-picker]').addEventListener('change', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.name !== 'payment_bank' || !active) return;
+    selectedBankId = input.value;
+    try { sessionStorage.setItem(`${STORAGE}-bank`, selectedBankId); } catch { /* the current tab still keeps the selection */ }
+    renderBanks(active);
+  });
+  const render = (order: Order) => {
+    const wasPaid = active?.status === 'paid';
+    const hadFocus = result.contains(document.activeElement);
+    const bounds = result.getBoundingClientRect();
+    const wasVisible = !result.hidden && bounds.top < window.innerHeight && bounds.bottom > 0;
+    active = order;
+    result.hidden = false;
+    form.hidden = true;
+    availability.hidden = true;
+    const paid = order.status === 'paid';
+    const voided = order.status === 'voided';
+    awaitingPayment = !paid && !voided;
+    root.classList.toggle('is-paid', paid);
+    confirmation.hidden = !paid;
+    el('[data-payment-pending]').hidden = paid;
+    if (paid) {
+      clearTimeout(timer);
+      error.textContent = '';
+      text('[data-code]', '');
+      text('[data-copy-status]', '');
+      el('[data-copy]').hidden = true;
+      el<HTMLAnchorElement>('[data-bank-open]').removeAttribute('href');
+      el<HTMLImageElement>('[data-qr]').removeAttribute('src');
+      qrTarget = null;
+      text('[data-confirm-ticket]', order.ticket);
+      text('[data-confirm-amount]', new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', currencyDisplay: 'code' }).format(order.amount));
+      if (!wasPaid) {
+        if (hadFocus) confirmation.focus({ preventScroll: true });
+        if (wasVisible) confirmation.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+      return;
+    }
+    text('[data-payment-state]', voided ? 'El código fue anulado. Contacta con la organización.'
+      : order.status === 'pending_confirmation' ? 'Pago recibido por el banco, pendiente de confirmación.'
+      : order.status === 'creating' ? 'Estamos recuperando tu código de pago.' : 'Tu código está listo. El pago está pendiente.');
+    text('[data-ticket]', order.ticket);
+    text('[data-total-label]', 'Total a pagar');
+    text('[data-amount]', new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', currencyDisplay: 'code' }).format(order.amount));
+    text('[data-code]', voided ? '' : order.payment_coupon_code ?? 'Pendiente');
+    el('.checkout-codes').hidden = voided;
+    renderBanks(order);
+    el('[data-payment-guide]').hidden = voided || order.status === 'creating';
+    el('[data-copy]').hidden = voided || !order.payment_coupon_code;
+    text('[data-payment-help]', voided ? 'Este código ya no está disponible para pagar.'
+      : 'Tu entrada se confirmará aquí automáticamente cuando recibamos el pago.');
+  };
+  async function check() {
+    if (busy || !token || document.hidden || !navigator.onLine || Date.now() - lastRefresh < 15000) { schedule(); return; }
+    busy = true;
+    lastRefresh = Date.now();
+    try {
+      const order = await api('GET');
+      failures = 0;
+      error.textContent = '';
+      render(order);
+    } catch (e) {
+      failures++;
+      const code = (e as Error).message;
+      if (code === 'not_found') awaitingPayment = false;
+      if (!active) showError(code);
+    } finally { busy = false; schedule(); }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(timer);
+    else if (awaitingPayment) void check();
+  });
+  window.addEventListener('online', () => { if (awaitingPayment) void check(); });
+  window.addEventListener('offline', () => clearTimeout(timer));
+  window.addEventListener('pagehide', () => clearTimeout(timer));
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    error.textContent = '';
+    const data = new FormData(form);
+    const buyer = lockedBuyer ?? {
+      ticket_id: String(data.get('ticket_id') ?? ''), name: String(data.get('name') ?? ''),
+      email: String(data.get('email') ?? ''), role: String(data.get('role') ?? ''),
+      consent: data.get('consent') === 'on', website: String(data.get('website') ?? ''),
+    };
+    if (!token) {
+      token = crypto.randomUUID();
+      try { sessionStorage.setItem(STORAGE, token); } catch { /* this tab still retains the token in memory */ }
+    }
+    busy = true;
+    awaitingPayment = true;
+    fields.disabled = true;
+    create.textContent = 'Generando tu código…';
+    try {
+      const order = await api('POST', buyer);
+      failures = 0;
+      lockedBuyer = buyer;
+      render(order);
+      (order.status === 'paid' ? confirmation : result).focus({ preventScroll: true });
+    } catch (e) {
+      const code = (e as Error).message;
+      // Field validation runs before any order is saved. For network/provider errors the buyer
+      // stays locked so retries cannot accidentally request a second or different charge.
+      if (!['name', 'email', 'role', 'consent', 'ticket', 'bad_request', 'disabled', 'rate_limited', 'order_conflict', 'code_unavailable'].includes(code)) lockedBuyer = buyer;
+      else awaitingPayment = false;
+      showError(code);
+    } finally {
+      busy = false;
+      fields.disabled = !enabled;
+      if (lockedBuyer) {
+        form.querySelectorAll<HTMLInputElement>('input').forEach((input) => { input.disabled = true; });
+        create.textContent = 'Recuperar el mismo código';
+      } else create.textContent = 'Comprar entrada';
+      schedule();
+    }
+  });
+  el<HTMLButtonElement>('[data-copy]').addEventListener('click', async () => {
+    if (!active?.payment_coupon_code || ['paid', 'voided'].includes(active.status)) return;
+    try {
+      await navigator.clipboard.writeText(active.payment_coupon_code);
+      text('[data-copy-status]', 'Código copiado.');
+    } catch { text('[data-copy-status]', 'Selecciona el código y cópialo manualmente.'); }
+  });
+
+  void (async () => {
+    try {
+      const response = await fetch('/api/payments/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error('disabled');
+      enabled = data.enabled === true;
+      availability.textContent = enabled ? 'Completa tus datos para generar el código de pago.' : messages.disabled;
+      fields.disabled = !enabled;
+      // Existing orders remain consultable even when issuing new codes has been switched off.
+      if (token) await check();
+    } catch { availability.textContent = messages.disabled; }
+  })();
+}

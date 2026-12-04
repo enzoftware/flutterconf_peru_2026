@@ -28,7 +28,15 @@ All content is JSON in `src/content/` (plus `src/data/event.json`). Edit the fil
 
 Speaker photos and sponsor logos go in `public/` (for example `public/speakers/ana.jpg`). Reference them without a leading slash: `"photo": "speakers/ana.jpg"`.
 
-## Deploy
+## Payments with 360Pay
+
+The launch landing includes a single entry at S/30 per person, with no ticket-type selector.
+The Cloudflare Worker creates payment coupons, stores immutable orders in D1, verifies signed payment
+notifications and reconciles payment status. See [360Pay setup](integrations/360pay/README.md) for the
+required database, Business credentials, Workspace, payment prefix and webhook configuration.
+The checkout stays unavailable until those are configured. GitHub Pages only serves the static site.
+
+## Deployment
 
 Every push to `main` builds and publishes to GitHub Pages (`.github/workflows/deploy.yml`). PRs run the type check, the build and Lighthouse (`.github/workflows/ci.yml`). To move to another host or a custom domain, set `SITE_URL` and `BASE_PATH` (for example `BASE_PATH=/`) in the build environment.
 

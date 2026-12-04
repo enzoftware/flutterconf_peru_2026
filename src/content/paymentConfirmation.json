@@ -1,0 +1,8 @@
+[
+  {
+    "id": "paid",
+    "title": "¡Pago\nconfirmado!",
+    "message": "Tu entrada ya está pagada. ¡Nos vemos en FlutterConf Perú!",
+    "note": "El pago quedó registrado correctamente."
+  }
+]

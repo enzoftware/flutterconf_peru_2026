@@ -1,0 +1,9 @@
+# Worker-only configuration. Copy to .dev.vars for local Wrangler; never use PUBLIC_ names.
+# Keep sandbox and production keys, webhooks, Workspaces and D1 databases separate.
+STUDIO_API_BASE_URL=https://sandbox.api.360studio.app/v1
+STUDIO_API_KEY=pk_test_REPLACE_ME
+STUDIO_WORKSPACE_ID=
+STUDIO_PAYMENT_PREFIX=
+STUDIO_WEBHOOK_SECRET=
+# Optional during a planned webhook-secret rotation (pending deliveries retain the previous secret).
+STUDIO_WEBHOOK_PREVIOUS_SECRET=
