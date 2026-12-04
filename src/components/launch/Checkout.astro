@@ -1,0 +1,74 @@
+---
+import Neon from '../Neon.astro';
+import Dash from '../Dash.astro';
+import Floater from '../Floater.astro';
+import { sparkle, diamond } from '../../lib/art';
+import { ROLES as ROLE_IDS } from '../../lib/registration';
+import PaymentMethods from './PaymentMethods.astro';
+import PaymentConfirmation from './PaymentConfirmation.astro';
+import tickets from '../../content/tickets.json';
+const LABELS: Record<(typeof ROLE_IDS)[number], string> = {
+  estudiante: 'Estudiante', 'dev-flutter': 'Dev Flutter o Dart', 'dev-otro': 'Dev de otro stack',
+  'diseno-producto': 'Diseño o producto', 'lider-empresa': 'Líder o empresa', otro: 'Otro',
+};
+const ROLES = ROLE_IDS.map((role) => [role, LABELS[role]]);
+const ticket = tickets[0];
+const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(ticket.price);
+---
+<section class="z rg checkout" id="entradas" style="--a:#0553B1;--b:#FFF275;--fg:#021C3F">
+  <span class="checkout-anchor" id="registro" aria-hidden="true"></span>
+  <Floater svg={sparkle('#F25D50')} x="5%" y="520px" w={44} spd={-220} rot={90} />
+  <Floater svg={diamond('#6200EE', '#021C3F')} x="90%" y="700px" w={36} spd={-260} rot={-60} />
+  <div class="wrap rgg">
+    <div class="rgi">
+      <h2 data-r="pop"><Neon text={'¡Separa tu\nentrada!'} /></h2>
+      <ul class="perks">
+        <li data-r="left">Una sola entrada por <b>{price}</b>.</li>
+        <li data-r="left" style="--d:.06s">Genera tu <b>código de pago</b> y paga con 360Pay.</li>
+        <li data-r="left" style="--d:.12s">Recibe aquí la <b>confirmación de tu pago</b>.</li>
+      </ul>
+    </div>
+    <div class="fcard-w" data-r="zoom">
+      <div class="fpeek" aria-hidden="true"><Dash flag={false} /></div>
+      <div class="checkout-card fcard" data-checkout>
+        <p data-availability role="status">Consultando disponibilidad de entradas…</p>
+        <noscript>Activa JavaScript para generar tu código y consultar el pago.</noscript>
+        <form data-checkout-form>
+          <fieldset data-fields disabled>
+            <input type="hidden" name="ticket_id" value={ticket.id} />
+            <p class="checkout-price"><span>{ticket.name}</span><strong>{price}</strong><small>{ticket.note}</small></p>
+            <label class="fl-f"><span>Nombre</span><input name="name" autocomplete="name" autocapitalize="words" required minlength="2" maxlength="80" placeholder="¿Cómo te llamas?" /></label>
+            <label class="fl-f"><span>Correo</span><input name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required maxlength="120" placeholder="tu@correo.com" /></label>
+            <fieldset class="fl-f roles">
+              <legend>¿Cómo te describes?</legend>
+              <div>{ROLES.map(([value, label]) => <label class="role"><input type="radio" name="role" value={value} required /><span>{label}</span></label>)}</div>
+            </fieldset>
+            <label class="hp" aria-hidden="true">Sitio web<input name="website" tabindex="-1" autocomplete="off" /></label>
+            <label class="consent"><input name="consent" type="checkbox" required /><span>Acepto que usen mis datos para gestionar mi entrada y el pago de FlutterConf Perú 2026.</span></label>
+            <button type="submit" class="bt dk fsub" data-create>Comprar entrada</button>
+          </fieldset>
+        </form>
+        <p class="ferr" data-payment-error role="alert"></p>
+        <div data-payment-result hidden tabindex="-1">
+          <PaymentConfirmation />
+          <div data-payment-pending>
+          <p class="checkout-state" data-payment-state role="status" aria-live="polite"></p>
+          <p class="checkout-total"><span data-total-label>Total a pagar</span><strong data-amount></strong><small data-ticket></small></p>
+          <div class="checkout-guide" data-payment-guide hidden>
+            <p>En tu banco verás <b>360Pay</b> como servicio de pago.</p>
+            <PaymentMethods />
+          </div>
+          <dl class="checkout-codes">
+            <div><dt>Código de pago</dt><dd><span data-code></span><button type="button" class="checkout-copy" data-copy aria-label="Copiar código de pago" title="Copiar código de pago"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg></button></dd></div>
+          </dl>
+          <p class="checkout-help" data-payment-help>Tu entrada se confirmará aquí automáticamente cuando recibamos el pago.</p>
+          <p class="checkout-small" data-copy-status role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  import '../../scripts/checkout';
+</script>

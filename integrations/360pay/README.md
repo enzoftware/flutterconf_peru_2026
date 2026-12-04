@@ -1,0 +1,184 @@
+# 360Pay checkout
+
+The landing sells one entry per checkout at a single price of **S/30** per person.
+The authoritative catalog is `src/content/tickets.json`, imported into both Astro and the Worker.
+Changing a price only affects new orders; existing orders and provider replays keep their original snapshot.
+This integration does not implement seat inventory, ticket PDFs, check-in, or confirmation emails.
+
+## Architecture
+
+```text
+Landing #entradas → same-origin Cloudflare Worker /api/payments/order
+                                  ↓ immutable order + request in D1
+                                  ↓ POST /v1/payment-coupons → 360Pay
+                                  ↓ code, payment_reference, payment_url, bank_deeplinks
+
+360studio → signed POST /api/payments/webhook → atomic D1 confirmation
+Landing → authenticated GET /api/payments/order → saved status + provider reconciliation
+```
+
+The API key, Workspace and assigned payment prefix only live in the Worker. The browser cannot set
+an amount, currency, coupon ID, or paid state. The checkout replaces the newsletter form on the active landing;
+the original Google Sheets integration remains in the repository for reference.
+Astro still generates static pages. GitHub Pages can display the landing but cannot execute this backend:
+its checkout stays unavailable. Use the Cloudflare deployment for payments.
+
+API and webhook contracts verified against the public documentation on 2026-12-03:
+
+- [OpenAPI](https://api.360studio.app/docs/json/api)
+- [API reference](https://api.360studio.app/docs/api)
+- [Webhook guide](https://api.360studio.app/docs/webhooks)
+
+## Business configuration
+
+In **Client → Administración → API y webhooks → API keys**, obtain:
+
+- A Business API key with `payment_coupons:write` and `payment_coupons:read`.
+- The ID of an active Workspace with Payments enabled.
+- The Business's assigned payment prefix. This integration accepts 1–6 uppercase alphanumeric characters
+  and appends six unambiguous characters (no 0/O/1/I). New codes are 7–12 characters in total, depending on
+  the prefix; for example, a three-character prefix produces a nine-character code. D1 reserves each code
+  uniquely before calling the provider and retries a colliding candidate. Existing codes never change.
+
+The create request uses `Authorization: Bearer …` and **`x-workspace-id`**, and contains
+`payment_coupon_code`, `customer_name`, `amount`, `currency`, `external_ref`, `description`, `expiry_date`.
+The API can create the limited payment contact from the code and customer name, so no additional contact-write
+scope is needed. The attendee email, profile (the original “¿Cómo te describes?” choices) and checkout consent
+are kept in D1; they are not newsletter opt-ins. The form uses the original name/email fields and profile chips,
+with “Comprar entrada” as its submit label.
+
+`payment_coupon_code` is the generated customer code; `payment_reference` identifies the coupon.
+Neither is a bank transaction number. Open the returned `payment_url` for bank-specific payment instructions.
+URLs are supplied by 360Pay; the integration does not construct bank links.
+The checkout keeps the coupon reference internal. `PaymentMethods.astro` presents bank names in a compact
+horizontal radio group with only bank names: a single row on desktop, wrapping on mobile. The selected bank
+is underlined, and keyboard focus remains visible, using the site's colors, outlines and typography.
+Yape, BCP and Interbank use the provider's exact
+bank URL: desktop shows its QR, and mobile/coarse-pointer layouts show **Abrir {bank}**.
+BBVA and Scotiabank use five numbered payment-by-code steps, including the saved order's actual amount;
+they do not show a QR or app-opening button, even if a bank link exists. A null link does not hide these banks.
+The instructions live in the build-validated `paymentInstructions` collection and record their official sources:
+[BBVA](https://www.bbva.pe/blog/mis-finanzas/ahorro/asocia-tu-cuenta-para-el-pago-de-servicios-basicos-en-peru.html),
+[Scotiabank](https://www.scotiabank.com.pe/Personas/Canales-digitales/canales/scotia-digital), and
+[360Pay's bank-service code method](https://360pay.pe/).
+Every option keeps the same coupon, amount and automatic confirmation.
+Polling and reloads of the same tab preserve the selected bank. There is no external generic payment picker
+or `payment_url` fallback.
+The `uqr` runtime dependency generates the QR locally without sending payment links to an external QR service.
+The total always comes from the saved order, currently PEN 30.00 for new purchases.
+
+The expiry date is the event start in Lima. **360Pay treats this date as informational**: it does not
+automatically stop an active coupon from being payable. Switching off new sales does not annul already
+issued coupons. Manage an annulment explicitly through 360studio when needed.
+
+## Local setup
+
+Use Node 24 (`nvm use`) and `npm ci`. Worker credentials belong in `.dev.vars`, never `.env` or a `PUBLIC_` variable:
+
+```sh
+cp .dev.vars.example .dev.vars
+```
+
+Fill in the sandbox key, Workspace and prefix. The webhook signing secret is optional for sandbox-only
+issuance and polling; webhook delivery stays disabled until that secret is configured. Production requires it.
+`.dev.vars.example` selects
+`https://sandbox.api.360studio.app/v1`; it must use a `pk_test_…` key.
+The default deployed configuration selects production and requires `pk_live_…`. Mixed environments are refused.
+
+```sh
+npx wrangler d1 migrations apply PAYMENTS_DB --local
+npm run build:cf
+npm run preview:cf
+```
+
+Open `http://localhost:8787/#entradas`. `npm run dev` and `npm run preview` only serve Astro;
+they do not provide the payment routes. With incomplete configuration, the form stays disabled.
+The page uses production-ready wording in every environment. Sandbox remains a provider setting;
+it does not grant a real entry even though the visual confirmation uses the same customer-facing copy.
+
+The public webhook requires HTTPS and cannot target localhost. Use a separate sandbox Worker and database,
+or an HTTPS development tunnel, to test actual webhook delivery. Do not point a production subscription at local data.
+
+## First Cloudflare deployment
+
+1. Authenticate with `npx wrangler login`.
+2. Create durable storage with `npx wrangler d1 create flutterconf-peru-2026-payments`.
+3. Replace the placeholder `database_id` in `wrangler.jsonc` with the ID returned by Cloudflare.
+4. Set these Worker secrets using `npx wrangler secret put NAME` for each name:
+
+   ```text
+   STUDIO_API_KEY
+   STUDIO_WORKSPACE_ID
+   STUDIO_PAYMENT_PREFIX
+   STUDIO_WEBHOOK_SECRET
+   ```
+
+5. Apply the schema with `npx wrangler d1 migrations apply PAYMENTS_DB --remote`.
+6. Build and deploy with `npm run deploy:cf` after the configuration is complete.
+
+In 360studio **API y webhooks → Webhooks**, create a **Pago confirmado / PAYMENT_PAID** subscription:
+
+```text
+https://flutterperu.com/api/payments/webhook
+```
+
+Save its full signing secret as `STUDIO_WEBHOOK_SECRET`. Keep the default payload shape and do not add
+payload mappings. The public `/v1` API cannot create or manage webhook subscriptions. Use **Enviar prueba**
+and verify an HTTP 200 delivery in the history, then run a coordinated sandbox payment before enabling production.
+
+The release workflow runs the tests, applies D1 migrations and deploys the Worker. Worker secrets are managed
+in Cloudflare independently of the public build-time PostHog/Google Sheets variables. Its Cloudflare token
+needs D1 access in addition to Worker deployment permissions. The placeholder database ID must be replaced
+before the release workflow can succeed. No live infrastructure or secrets are provisioned by this code change.
+
+`PAYMENTS_ENABLED=false` stops **new** orders while keeping existing orders, recovery and webhooks available.
+During a planned signing-secret rotation, optionally configure `STUDIO_WEBHOOK_PREVIOUS_SECRET` until older
+deliveries have been resolved. Remove it immediately if it was compromised.
+
+## Recovery and confirmation
+
+- The browser creates a random UUID recovery token. Only its SHA-256 hash is stored. The token travels in
+  the Authorization header and is kept in this tab's session storage, never in URLs or analytics.
+- D1 stores the exact provider request before emission. A timeout or concurrent retry reuses the same
+  `external_ref`, code, price and expiry. Changing buyer data on the same attempt returns a conflict.
+- Reloading the tab recovers an issued code. If issuance was interrupted, the authenticated status request
+  replays the exact saved provider request without asking for attendee details again. Closing the browser session loses automatic recovery; organizers can find the order
+  in D1 by attendee email or its coupon identifiers. The interface never offers to pay a second time after
+  an uncertain response.
+- New order issuance is limited to 10 attempts per IP per 10-minute window and 60 overall per minute.
+  IPs are hashed and quota buckets are deleted after an hour; existing-order recovery does not consume this quota.
+- A webhook verifies HMAC-SHA256 over **timestamp + "." + unchanged raw body**, with a five-minute window.
+  `PAYMENT_PAID` must be an array, including a single payment. Every element is validated before a single
+  atomic D1 batch saves confirmations and the stable `X-360Studio-Event-Id` receipt.
+  A single indexed lookup resolves the whole delivery, keeping the D1 request count bounded for grouped
+  bank payments. Receipt-hash guards also reject conflicting event IDs that arrive concurrently.
+- Coupon ID, reference, amount, currency and optional external reference must match the saved order.
+  Duplicate deliveries are acknowledged without repeating state changes. Unrelated Business coupons are
+  ignored. If a webhook overtakes the creation response, it returns 503 so 360studio retries.
+- A webhook test never marks an order paid. Simulated payment notifications cannot confirm production orders.
+- Polling independently reads `GET /v1/payment-coupons/{id}` with the same Workspace header. This recovers
+  missed notifications and limits provider refreshes to one per order per 15 seconds. Only provider `paid`
+  or a validated payment webhook confirms payment; `active` and `pending_confirmation` remain unpaid.
+- Delayed responses cannot overwrite an already confirmed payment. Confirmation is automatic, without a
+  manual consultation button or a fixed check limit. The page polls every 15 seconds while visible and online,
+  backs off to 30–60 seconds during errors, and resumes on return to the tab or reconnection. It stops after
+  a terminal status. Repeated checks do not redraw the QR or replace unchanged text selections.
+- A validated `paid` response replaces the payment controls with `PaymentConfirmation.astro`: Dash, a green
+  check, a short one-time animation and the paid total. Code/copy controls, banks and QR are hidden; the code
+  text and active bank URL are cleared. `pending_confirmation` continues to show the pending payment view.
+  The confirmation uses the same customer-facing wording in every environment. Reduced-motion preferences
+  disable the celebration.
+
+D1 contains attendee personal data. Restrict administrative access and establish the event's retention period.
+Back up the production database and preserve order snapshots when editing the catalog.
+
+## Validation
+
+`npm test` includes real SQLite migrations and queries, with a simulated HTTP provider. It covers prices,
+authorization, retries after a lost response, concurrency, pending status, reconciliation, HMAC verification,
+rotation, duplicate and grouped deliveries, atomic rollback, early webhooks, simulation isolation, and quotas.
+`npm run build` checks Astro/TypeScript and the static build. `npx wrangler deploy --dry-run` checks the Worker bundle.
+
+For a live acceptance test, verify a sandbox code, its payment URL, a signed delivery recorded as HTTP 200,
+the D1 order status `paid`, and the visible confirmation. A browser click or HTTP 200 from creation is not
+proof that money was received.

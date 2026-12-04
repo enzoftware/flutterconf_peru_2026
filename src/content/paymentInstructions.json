@@ -1,0 +1,32 @@
+[
+  {
+    "id": "bbva",
+    "title": "Cómo pagar con BBVA",
+    "steps": [
+      { "title": "Abre tu app BBVA", "text": "Inicia sesión y elige la cuenta desde la que pagarás." },
+      { "title": "Busca el servicio 360Pay", "text": "Entra a Pagar servicios, elige Nuevo servicio y busca 360Pay." },
+      { "title": "Ingresa tu código de pago", "text": "Copia el código que aparece debajo de estos pasos e ingrésalo en la app." },
+      { "title": "Revisa tu entrada y el importe", "text": "Selecciona el cobro de tu entrada y comprueba que el importe coincida con este total.", "showAmount": true },
+      { "title": "Confirma y vuelve aquí", "text": "Autoriza el pago con tu Token Digital. Vuelve a esta página: tu entrada se confirmará automáticamente." }
+    ],
+    "sources": [
+      "https://www.bbva.pe/blog/mis-finanzas/ahorro/asocia-tu-cuenta-para-el-pago-de-servicios-basicos-en-peru.html",
+      "https://360pay.pe/"
+    ]
+  },
+  {
+    "id": "scotiabank",
+    "title": "Cómo pagar con Scotiabank",
+    "steps": [
+      { "title": "Abre tu app Scotiabank", "text": "Inicia sesión y entra a Pagar o recargar." },
+      { "title": "Busca el servicio 360Pay", "text": "Elige Otras empresas e instituciones y busca 360Pay en el listado de empresas." },
+      { "title": "Ingresa tu código de pago", "text": "Copia el código que aparece debajo de estos pasos e ingrésalo para encontrar tu entrada pendiente." },
+      { "title": "Revisa tu entrada y el importe", "text": "Selecciona el cobro de tu entrada y comprueba que el importe coincida con este total.", "showAmount": true },
+      { "title": "Confirma y vuelve aquí", "text": "Autoriza el pago con tu Clave Digital. Vuelve a esta página: tu entrada se confirmará automáticamente." }
+    ],
+    "sources": [
+      "https://www.scotiabank.com.pe/Personas/Canales-digitales/canales/scotia-digital",
+      "https://360pay.pe/"
+    ]
+  }
+]
