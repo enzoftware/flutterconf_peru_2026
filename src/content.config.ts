@@ -68,10 +68,15 @@ export const collections = {
     loader: file('src/content/topics.json'),
     schema: z.object({ title: z.string(), text: z.string() }),
   }),
-  /** Speaker fan cards. Team: Speakers. `photo` is a path under public/ or null (shows Dash). */
+  /** Confirmed speakers. Team: Speakers. Only add people who authorized the use of their name, photo and bio.
+   * `photo` is a path relative to this JSON file (put it in src/content/speakers/); without it the card shows Dash.
+   * `focus` is the CSS object-position of the face in the photo. `talk` stays null until the agenda is out. */
   speakers: defineCollection({
     loader: file('src/content/speakers.json'),
-    schema: z.object({ name: z.string(), role: z.string(), place: z.string(), talk: z.string(), photo: z.string().nullable() }),
+    schema: ({ image }) => z.object({
+      name: z.string(), role: z.string(), company: z.string(), badge: z.string().optional(),
+      bio: z.string(), link: z.url(), photo: image().optional(), focus: z.string().optional(), talk: z.string().nullable(),
+    }),
   }),
   /** Agenda slots, 9:00–15:00. `plenary` marks slots for everyone (no parallel rooms). Team: Speakers. */
   agenda: defineCollection({

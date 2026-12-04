@@ -1,11 +1,11 @@
 ---
 /** Speaker fan (pinned on desktop: the 7 cards open as you scroll; a 2-column grid on phones). */
+import { Picture } from 'astro:assets';
 import Chicha from './Chicha.astro';
 import Dash from './Dash.astro';
 import { accent, FAN } from '../lib/palette';
 import { list } from '../lib/content';
 const speakers = await list('speakers');
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <section class="z" id="ponentes" style="--a:#3A0B91;--b:#3A0B91;padding:0">
   <div class="pin fan">
@@ -16,11 +16,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         return (
           <article class="fc" style={`--k:${accent(i + 1)};--x:${x};--y:${y};--r0:${r0};--r1:${r1};z-index:${10 - Math.abs(i - 3)}`}>
             <div class="pp">
-              <span class="pl">{s.place}</span>
-              {s.photo ? <img class="photo" src={`${base}/${s.photo}`} alt={`Foto de ${s.name}`} loading="lazy" /> : <Dash flag={false} />}
+              <span class="pl">{s.company}</span>
+              {s.photo ? <Picture class="photo" src={s.photo} alt={`Foto de ${s.name}`} widths={[240, 420]} sizes="206px" formats={['avif', 'webp']} loading="lazy" style={s.focus && `object-position:${s.focus}`} /> : <Dash flag={false} />}
             </div>
-            <h3>{s.name === 'Por anunciar' ? s.role : s.name}</h3>
-            <p>{s.talk}</p>
+            <h3>{s.name}</h3>
+            <p>{s.talk ?? 'Charla por anunciar'}</p>
           </article>
         );
       })}
