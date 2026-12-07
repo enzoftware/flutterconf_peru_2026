@@ -128,13 +128,9 @@
 .ln .sdi > p:first-child{ font-size:19px; font-weight:500; margin:0 0 24px; max-width:520px }
 .ln .sdi b{ color:var(--ye) }
 .ln .sdb{ justify-content:flex-start }
-.ln .soon-t{ margin:40px 0 14px; font-family:Bungee; font-size:14px; letter-spacing:.12em; color:var(--cy) }
-.ln .soon{ list-style:none; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:14px }
-.ln .soon li{ position:relative; font-family:Bungee; font-size:16px; color:var(--ink); background:var(--k); border:3px solid var(--ink); border-radius:14px; padding:12px 16px; box-shadow:4px 4px 0 var(--ink); rotate:var(--rt) }
-.ln .soon em{ position:absolute; right:-10px; top:-12px; font-style:normal; font-size:10px; letter-spacing:.06em; background:var(--ink); color:var(--ye); border:2px solid var(--ye); padding:3px 7px; border-radius:999px; rotate:10deg }
 @container lp (max-width:759px){
   .ln .sdi{ text-align:center } .ln .sdi > p:first-child{ margin-inline:auto }
-  .ln .sdb, .ln .soon{ justify-content:center }
+  .ln .sdb{ justify-content:center }
 }
 
 /* ---------- register ---------- */
@@ -211,6 +207,4 @@
 /* Kicks that sit on the blue→yellow and yellow→red blends get an ink pill, so they read on any stop. */
 .ln .kick.pill{ width:fit-content; margin-inline:auto; background:var(--ink); padding:6px 14px; border-radius:999px }
 @container lp (min-width:900px){ .ln .rg .kick.pill{ margin-inline:0 } }
-/* "Lo que viene" sits on Flutter Blue, where teal is 4.1:1. */
-.ln .soon-t{ color:var(--ye) }
 .ln footer .ck-open{ background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer }
