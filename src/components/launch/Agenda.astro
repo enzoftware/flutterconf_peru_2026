@@ -5,6 +5,7 @@ import Neon from '../Neon.astro';
 import Floater from '../Floater.astro';
 import { sparkle } from '../../lib/art';
 import { list } from '../../lib/content';
+import { talkId } from '../../lib/talks';
 import event from '../../data/event.json';
 const slots = await list('agenda');
 // Slot accents: the light Flutter accents only, so the ink pills read and the borders show on the purple section.
@@ -22,7 +23,7 @@ const [start, end] = [event.start.replace(/^0/, ''), event.end];
         {slots.map((s, i) => (
           <article class="slot" data-r={i % 2 ? 'right' : 'left'} style={`--k:${ACC[i % ACC.length]};--rt:${i % 2 ? 1.5 : -1.5}deg`}>
             <time>{s.time}</time>
-            {s.items.map((x) => <div class="ss"><b>{x.title}</b><span>{x.meta}</span></div>)}
+            {s.items.map((x) => <div class="ss"><b>{x.title}</b><span>{x.meta}</span>{x.speaker && <button type="button" class="ss-ab" popovertarget={talkId(x.speaker)} data-ev="talk_open" data-ev-label={x.speaker}>¿De qué trata?</button>}</div>)}
           </article>
         ))}
       </div>

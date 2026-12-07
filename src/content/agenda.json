@@ -27,7 +27,8 @@
     "items": [
       {
         "title": "Flutter en tiempos de IA",
-        "meta": "Keynote · Diego Velásquez"
+        "meta": "Keynote · Diego Velásquez",
+        "speaker": "Diego Velásquez"
       }
     ],
     "plenary": true
@@ -38,7 +39,8 @@
     "items": [
       {
         "title": "Flutter Internals",
-        "meta": "Charla · Hansy Schmitt"
+        "meta": "Charla · Hansy Schmitt",
+        "speaker": "Hansy Schmitt"
       }
     ],
     "plenary": true
@@ -49,7 +51,8 @@
     "items": [
       {
         "title": "Adiós platform channels: interop nativo directo con FFIgen y JNIgen",
-        "meta": "Charla · Alejandro Cumpa"
+        "meta": "Charla · Alejandro Cumpa",
+        "speaker": "Alejandro Cumpa"
       }
     ],
     "plenary": true
@@ -71,7 +74,8 @@
     "items": [
       {
         "title": "Cómo crear una interfaz de voz con Flutter y Gemini Live API",
-        "meta": "Charla · Brian Castillo"
+        "meta": "Charla · Brian Castillo",
+        "speaker": "Brian Castillo"
       }
     ],
     "plenary": true
@@ -82,7 +86,8 @@
     "items": [
       {
         "title": "Wingardium Flutterosa: conjurando aplicaciones móviles con IA",
-        "meta": "Charla · Angela Enciso"
+        "meta": "Charla · Angela Enciso",
+        "speaker": "Angela Enciso"
       }
     ],
     "plenary": true

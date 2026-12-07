@@ -8,7 +8,8 @@
     "bio": "Diego Velásquez (@diegoveloper) es ingeniero de software en una fintech de San Francisco y Google Developer Expert en Flutter. Lleva más de 15 años programando, construye apps propias en sus ratos libres y crea contenido en YouTube.",
     "link": "https://www.linkedin.com/in/diegoveloper/",
     "photo": "./speakers/diego-velasquez.jpg",
-    "talk": "Flutter en tiempos de IA"
+    "talk": "Flutter en tiempos de IA",
+    "abstract": "¿Tiene sentido seguir con Flutter cuando la IA ya puede escribir código nativo por ti? Conversaremos sin humo sobre cómo cambia el desarrollo móvil hoy y qué necesitas para sacarle ventaja a la IA en tu trabajo y proyectos reales."
   },
   {
     "id": "02",
@@ -19,7 +20,8 @@
     "link": "https://www.linkedin.com/in/alejandro-cumpa-barreto/",
     "photo": "./speakers/alejandro-cumpa.jpg",
     "focus": "50% 30%",
-    "talk": "Adiós platform channels: interop nativo directo con FFIgen y JNIgen"
+    "talk": "Adiós platform channels: interop nativo directo con FFIgen y JNIgen",
+    "abstract": "Con FFIgen y JNIgen estables, migramos en vivo un plugin basado en MethodChannel a llamadas nativas directas, síncronas y desde isolates, y medimos la diferencia en código, tipado y rendimiento."
   },
   {
     "id": "03",
@@ -30,7 +32,8 @@
     "link": "https://www.linkedin.com/in/angela-irka-enciso-camacho-6394281b6/",
     "photo": "./speakers/angela-enciso.jpg",
     "focus": "62% 50%",
-    "talk": "Wingardium Flutterosa: conjurando aplicaciones móviles con IA"
+    "talk": "Wingardium Flutterosa: conjurando aplicaciones móviles con IA",
+    "abstract": "Descubre cómo combinar Flutter e inteligencia artificial generativa para transformar ideas en aplicaciones móviles funcionales. Mediante una demostración práctica, exploraremos cómo los prompts pueden convertirse en interfaces, funcionalidades y experiencias digitales."
   },
   {
     "id": "04",
@@ -41,7 +44,8 @@
     "bio": "Brian es Google Developer Expert en Firebase con los niveles de soft skills subidos al máximo. Es CEO de Taya, una startup peruana de HR Tech que creó un agente de voz capaz de llevar una entrevista de personal, pero no deja de ser un ingeniero que piensa fuera de la caja.",
     "link": "https://www.linkedin.com/in/briansalvattore/",
     "photo": "./speakers/brian-castillo.jpg",
-    "talk": "Cómo crear una interfaz de voz con Flutter y Gemini Live API"
+    "talk": "Cómo crear una interfaz de voz con Flutter y Gemini Live API",
+    "abstract": "Vamos a crear nuestra propia aplicación de voz. Hablaremos de códecs de audio y de cómo enviar y recibir audio desde un pequeño servidor, y usaremos Gemini Live API como motor para que nos responda, explorando todas sus capacidades."
   },
   {
     "id": "05",
@@ -50,6 +54,7 @@
     "bio": "Le apasionan la tecnología, el hardware y la ingeniería inversa. Explora cómo funcionan las cosas, experimenta con protocolos, desarrolla software y convierte ideas en proyectos reales. Hoy trabaja en proyectos de hardware, emulación y desarrollo de herramientas.",
     "link": "https://www.linkedin.com/in/hansy-schmitt-a152329/",
     "photo": "./speakers/hansy-schmitt.jpg",
-    "talk": "Flutter Internals"
+    "talk": "Flutter Internals",
+    "abstract": "¿Cómo funciona Flutter? ¿Qué hace que funcione y qué puede hacer que se rompa? ¿Qué sucede realmente detrás de una aplicación Flutter?\n\nEn esta charla exploraremos las entrañas del framework, sus core features, mecanismos internos y decisiones de diseño. Iremos más allá de lo que ofrece su API para descubrir qué ocurre detrás de escena, cómo se conectan sus piezas y qué sucede cuando las cosas no salen como esperamos.\n\nUna mirada diferente a Flutter: entenderlo desde dentro, cuestionar su funcionamiento y descubrir qué hay detrás de la magia."
   }
 ]

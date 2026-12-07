@@ -1,7 +1,8 @@
 ---
 /**
  * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json) with their talk,
- * plus a closing card that sends people to the checkout. Cards are a plain grid at every width.
+ * plus a closing card that sends people to the checkout. Each talk with an abstract gets a popover (Popover API,
+ * no JS) that both its card and its agenda slot open. Cards are a plain grid at every width.
  */
 import { Picture } from 'astro:assets';
 import Neon from '../Neon.astro';
@@ -10,7 +11,15 @@ import Floater from '../Floater.astro';
 import { sparkle, starburst } from '../../lib/art';
 import { tilt } from '../../lib/palette';
 import { list } from '../../lib/content';
+import { talkId, paragraphs } from '../../lib/talks';
 const speakers = await list('speakers');
+// When each talk happens, for the popover kicker. A slot that names an unknown speaker fails the build.
+const slotOf = new Map<string, { time: string; kind: string }>();
+for (const slot of await list('agenda')) for (const it of slot.items) {
+  if (!it.speaker) continue;
+  if (!speakers.some((s) => s.name === it.speaker && s.abstract)) throw new Error(`agenda.json: "${it.speaker}" is not a speaker with an abstract`);
+  slotOf.set(it.speaker, { time: slot.time, kind: it.meta.split(' · ')[0] });
+}
 // Card accents: the light Flutter accents only, so ink text and the shadow both read on the purple section.
 const ACC = ['#1CDAC5', '#FFF275', '#8FC2FF', '#F25D50'];
 const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perfil');
@@ -36,6 +45,7 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
           <p class="skc-bio">{s.bio}</p>
           <div class="skc-f">
             <span class="skc-t">{s.talk ?? 'Charla por anunciar'}</span>
+            {s.abstract && <button type="button" class="skc-ab" popovertarget={talkId(s.name)} data-ev="talk_open" data-ev-label={s.name}>¿De qué trata?</button>}
             <a href={s.link} target="_blank" rel="noopener" aria-label={`${network(s.link)} de ${s.name} (se abre en otra pestaña)`} data-ev="speaker_link_click" data-ev-label={s.name}>{network(s.link)} ↗</a>
           </div>
         </li>
@@ -48,4 +58,17 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
       </li>
     </ul>
   </div>
+  {speakers.filter((s) => s.talk && s.abstract).map((s) => {
+    const id = talkId(s.name);
+    const when = slotOf.get(s.name);
+    return (
+      <div class="tk-pop" id={id} popover aria-labelledby={`${id}-t`} style={`--k:${ACC[speakers.indexOf(s) % ACC.length]}`}>
+        <button type="button" class="tk-x" popovertarget={id} popovertargetaction="hide" aria-label="Cerrar">×</button>
+        {when && <p class="tk-k">{when.kind} · {when.time}</p>}
+        <h3 id={`${id}-t`}>{s.talk}</h3>
+        <p class="tk-by">{s.name}{s.company && ` · ${s.company}`}</p>
+        {paragraphs(s.abstract!).map((p) => <p>{p}</p>)}
+      </div>
+    );
+  })}
 </section>
