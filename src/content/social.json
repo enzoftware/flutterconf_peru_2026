@@ -1,34 +1,10 @@
 [
   {
     "id": "01",
-    "short": "FB",
-    "network": "Facebook",
-    "handle": "Flutter Perú",
-    "description": "Página oficial de la comunidad",
-    "url": "https://www.facebook.com/FlutterPeru/"
-  },
-  {
-    "id": "02",
-    "short": "X",
-    "network": "X",
-    "handle": "@FlutterPeru",
-    "description": "Novedades y anuncios",
-    "url": "https://x.com/FlutterPeru"
-  },
-  {
-    "id": "03",
-    "short": "YT",
-    "network": "YouTube",
-    "handle": "@flutterperu",
-    "description": "Meetups y charlas grabadas",
-    "url": "https://www.youtube.com/@flutterperu"
-  },
-  {
-    "id": "04",
-    "short": "LIM",
-    "network": "Meetup",
-    "handle": "Flutter Lima",
-    "description": "Meetups en Lima",
-    "url": "https://www.meetup.com/flutter-lima/"
+    "short": "IN",
+    "network": "LinkedIn",
+    "handle": "FlutterConf Perú",
+    "description": "Novedades del evento",
+    "url": "https://www.linkedin.com/company/flutterconf-peru/"
   }
 ]

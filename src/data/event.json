@@ -12,8 +12,9 @@
   "hashtag": "#FlutterConfPE",
   "ticketsUrl": "#entradas",
   "cfpUrl": "#cfp",
-  "socialHandle": "@FlutterPeru",
+  "socialHandle": "FlutterConf Perú en LinkedIn",
   "codeOfConductUrl": "#",
   "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Bloom+Tower+Flora+Trist%C3%A1n+310+Magdalena+del+Mar+Lima",
-  "district": "Magdalena del Mar"
+  "district": "Magdalena del Mar",
+  "capacity": 50
 }

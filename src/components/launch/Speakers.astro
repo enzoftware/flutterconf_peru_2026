@@ -1,7 +1,8 @@
 ---
 /**
- * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json), with no talk yet,
- * plus a closing card that sends people to the checkout. Cards are a plain grid at every width.
+ * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json) with their talk,
+ * plus a closing card that sends people to the checkout. Each talk with an abstract gets a popover (Popover API,
+ * no JS) that both its card and its agenda slot open. Cards are a plain grid at every width.
  */
 import { Picture } from 'astro:assets';
 import Neon from '../Neon.astro';
@@ -10,7 +11,15 @@ import Floater from '../Floater.astro';
 import { sparkle, starburst } from '../../lib/art';
 import { tilt } from '../../lib/palette';
 import { list } from '../../lib/content';
+import { talkId, paragraphs } from '../../lib/talks';
 const speakers = await list('speakers');
+// When each talk happens, for the popover kicker. A slot that names an unknown speaker fails the build.
+const slotOf = new Map<string, { time: string; kind: string }>();
+for (const slot of await list('agenda')) for (const it of slot.items) {
+  if (!it.speaker) continue;
+  if (!speakers.some((s) => s.name === it.speaker && s.abstract)) throw new Error(`agenda.json: "${it.speaker}" is not a speaker with an abstract`);
+  slotOf.set(it.speaker, { time: slot.time, kind: it.meta.split(' · ')[0] });
+}
 // Card accents: the light Flutter accents only, so ink text and the shadow both read on the purple section.
 const ACC = ['#1CDAC5', '#FFF275', '#8FC2FF', '#F25D50'];
 const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perfil');
@@ -21,7 +30,7 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
   <div class="wrap">
     <span class="kick" data-r="up" style="--kc:#FFF275">Ponentes confirmados</span>
     <h2 data-r="pop"><Neon text={'¿Quién sube\nal escenario?'} /></h2>
-    <p class="skl" data-r="up">Estos son los primeros nombres. Las charlas las anunciamos pronto.</p>
+    <p class="skl" data-r="up">Cinco charlas de Flutter y Dart en un solo escenario. Mira a qué hora va cada una en la <a href="#agenda">agenda</a>.</p>
     <ul class="skg">
       {speakers.map((s, i) => (
         <li class="skc" data-r="up" style={`--k:${ACC[i % ACC.length]};--rt:${tilt(i)};--d:${i * 0.08}s`}>
@@ -32,20 +41,34 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
             {s.badge && <span class="skc-b">{s.badge}</span>}
           </div>
           <h3>{s.name}</h3>
-          <p class="skc-r">{s.role}<b>{s.company}</b></p>
+          <p class="skc-r">{s.role}{s.company && <b>{s.company}</b>}</p>
           <p class="skc-bio">{s.bio}</p>
           <div class="skc-f">
             <span class="skc-t">{s.talk ?? 'Charla por anunciar'}</span>
+            {s.abstract && <button type="button" class="skc-ab" popovertarget={talkId(s.name)} data-ev="talk_open" data-ev-label={s.name}>¿De qué trata?</button>}
             <a href={s.link} target="_blank" rel="noopener" aria-label={`${network(s.link)} de ${s.name} (se abre en otra pestaña)`} data-ev="speaker_link_click" data-ev-label={s.name}>{network(s.link)} ↗</a>
           </div>
         </li>
       ))}
       <li class="skc skc-more" data-r="up" style={`--k:${ACC[speakers.length % ACC.length]};--rt:${tilt(speakers.length)};--d:${speakers.length * 0.08}s`}>
         <div class="skc-md" aria-hidden="true"><Dash flag={false} /></div>
-        <h3>¿Quién más viene?</h3>
-        <p>Revelamos nuevos nombres en las próximas semanas. Separa tu entrada y acompáñanos.</p>
+        <h3>¿Ya tienes tu entrada?</h3>
+        <p>Cinco charlas, un solo escenario y todo un día de Flutter. Separa tu entrada y acompáñanos.</p>
         <a class="bt sm" href="#entradas" data-ev="cta_click" data-ev-label="speakers_tickets">Comprar mi entrada</a>
       </li>
     </ul>
   </div>
+  {speakers.filter((s) => s.talk && s.abstract).map((s) => {
+    const id = talkId(s.name);
+    const when = slotOf.get(s.name);
+    return (
+      <div class="tk-pop" id={id} popover aria-labelledby={`${id}-t`} style={`--k:${ACC[speakers.indexOf(s) % ACC.length]}`}>
+        <button type="button" class="tk-x" popovertarget={id} popovertargetaction="hide" aria-label="Cerrar">×</button>
+        {when && <p class="tk-k">{when.kind} · {when.time}</p>}
+        <h3 id={`${id}-t`}>{s.talk}</h3>
+        <p class="tk-by">{s.name}{s.company && ` · ${s.company}`}</p>
+        {paragraphs(s.abstract!).map((p) => <p>{p}</p>)}
+      </div>
+    );
+  })}
 </section>

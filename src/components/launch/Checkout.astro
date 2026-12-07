@@ -7,6 +7,7 @@ import { ROLES as ROLE_IDS } from '../../lib/registration';
 import PaymentMethods from './PaymentMethods.astro';
 import PaymentConfirmation from './PaymentConfirmation.astro';
 import tickets from '../../content/tickets.json';
+import event from '../../data/event.json';
 const LABELS: Record<(typeof ROLE_IDS)[number], string> = {
   estudiante: 'Estudiante', 'dev-flutter': 'Dev Flutter o Dart', 'dev-otro': 'Dev de otro stack',
   'diseno-producto': 'Diseño o producto', 'lider-empresa': 'Líder o empresa', otro: 'Otro',
@@ -27,6 +28,7 @@ const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN
         <li data-r="left" style="--d:.06s">Genera tu <b>código de pago</b> y paga con 360Pay.</li>
         <li data-r="left" style="--d:.12s">Recibe aquí la <b>confirmación de tu pago</b>.</li>
       </ul>
+      <p class="ck-why" data-r="up">El total de tu entrada se destina al <b>coffee break y al tiempo de networking</b>, para que vivas una experiencia excelente. Además, nos ayuda a controlar el aforo de esta Lite Edition: solo hay <b>{event.capacity} cupos</b>.</p>
     </div>
     <div class="fcard-w" data-r="zoom">
       <div class="fpeek" aria-hidden="true"><Dash flag={false} /></div>

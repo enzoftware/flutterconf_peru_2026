@@ -1,7 +1,7 @@
 ---
 /**
- * Launch landing: event facts, confirmed speakers, the 360Pay checkout and social links.
- * This is the only page of the site. The full landing (speakers, agenda, tickets) is parked, not routed,
+ * Launch landing: event facts, confirmed speakers, the agenda, the 360Pay checkout and social links.
+ * This is the only page of the site. The full landing (speaker fan, topics, FAQ) is parked, not routed,
  * in src/pages/_full-landing/ until that content is ready. Ticket prices are shared with the Worker.
  */
 import Base from '../layouts/Base.astro';
@@ -10,13 +10,14 @@ import LaunchNav from '../components/launch/LaunchNav.astro';
 import LaunchHero from '../components/launch/LaunchHero.astro';
 import Venue from '../components/launch/Venue.astro';
 import Speakers from '../components/launch/Speakers.astro';
+import Agenda from '../components/launch/Agenda.astro';
 import SaveDate from '../components/launch/SaveDate.astro';
 import Checkout from '../components/launch/Checkout.astro';
 import Follow from '../components/launch/Follow.astro';
 import '../styles/launch.css';
 import '../styles/checkout.css';
 import event from '../data/event.json';
-const PEEK = ['¡Hola, causa! Sigue bajando', '¡Mira la vista, pe!', '¡Mira quién viene!', '¿Ya lo anotaste?', '¡Separa tu entrada!', '¡Síguenos, pe!', '¡Nos vemos el 19!'];
+const PEEK = ['¡Hola, causa! Sigue bajando', '¡Mira la vista, pe!', '¡Mira quién viene!', '¡Así va el día, causa!', '¿Ya lo anotaste?', '¡Separa tu entrada!', '¡Síguenos, pe!', '¡Nos vemos el 19!'];
 ---
 <Base lettering="neon" description={`${event.name}: un día entero de Flutter y Dart. ${event.dateLong}, ${event.hours}, ${event.venue}. Compra tu entrada con 360Pay.`}>
   <div class="sc">
@@ -25,6 +26,7 @@ const PEEK = ['¡Hola, causa! Sigue bajando', '¡Mira la vista, pe!', '¡Mira qu
       <LaunchHero />
       <Venue />
       <Speakers />
+      <Agenda />
       <SaveDate />
       <Checkout />
       <Follow />

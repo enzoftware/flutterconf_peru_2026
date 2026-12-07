@@ -16,7 +16,7 @@ const speakers = await list('speakers');
         return (
           <article class="fc" style={`--k:${accent(i + 1)};--x:${x};--y:${y};--r0:${r0};--r1:${r1};z-index:${10 - Math.abs(i - 3)}`}>
             <div class="pp">
-              <span class="pl">{s.company}</span>
+              {s.company && <span class="pl">{s.company}</span>}
               {s.photo ? <Picture class="photo" src={s.photo} alt={`Foto de ${s.name}`} widths={[240, 420]} sizes="206px" formats={['avif', 'webp']} loading="lazy" style={s.focus && `object-position:${s.focus}`} /> : <Dash flag={false} />}
             </div>
             <h3>{s.name}</h3>
