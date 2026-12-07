@@ -113,6 +113,9 @@
 /* ---------- agenda (pinned track from landing.css) ---------- */
 /* Above the Forma viva layer, which otherwise tints the slots that pass under it. */
 .ln .ag{ z-index:2 }
+/* The heading pins with the track, so the stick's gap spaces it and it stays small enough to fit a laptop screen. */
+.ln .ag h2{ margin-bottom:0; font-size:min(11.5cqw, 80px) }
+@container lp (min-width:760px){ .ln .ag .stick{ gap:22px; padding-top:72px } }
 
 /* ---------- save the date ---------- */
 .ln #fecha{ padding-top:110px }
