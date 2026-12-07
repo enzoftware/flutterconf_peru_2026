@@ -16,6 +16,7 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) working on this rep
 - All motion is one vanilla TypeScript scroll engine (`src/scripts/engine.ts`, about 3 KB gzipped).
 - Content lives in **content collections** (`src/content/*.json`), and Zod validates it at build time.
 - Deploy is GitHub Pages through GitHub Actions (`.github/workflows/deploy.yml`) on every push to `main`. It installs the licensed Monchila WOFF2s from the `MONCHILA_WOFF2` and `MONCHILA_SILUETA_WOFF2` secrets (see `brand/fonts/monchila/README.md`). PRs run `ci.yml` (type check, build, Lighthouse) without the font.
+- Cloudflare has three environments: production `flutterperu.com` (every published release), staging `staging.flutterperu.com` (every push to `main`, 360Pay sandbox) and a preview per PR (`preview.yml` comments its `pr-<n>-…workers.dev` link). See `integrations/360pay/README.md` → Environments.
 
 ## Commands
 
@@ -28,6 +29,8 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) working on this rep
 | `npm run build:cf` | Build for flutterperu.com (`SITE_URL=https://flutterperu.com`, `BASE_PATH=/`) |
 | `npm run preview:cf` | Serve `dist/` with the Cloudflare Worker runtime at `http://localhost:8787/` (run `build:cf` first) |
 | `npm run deploy:cf` | `build:cf`, then `wrangler deploy` to the `flutterconf-peru-2026` Worker (needs `npx wrangler login`). CI does this on every published GitHub release (`deploy-cloudflare.yml`) |
+| `npm run build:staging` | Build for staging.flutterperu.com and PR previews: root base path, no PostHog, `noindex` header (`scripts/noindex.mjs`) |
+| `npm run deploy:staging` | `build:staging`, then deploy `env.staging` (`flutterconf-peru-2026-staging`, 360Pay sandbox). CI does this on every push to `main` (`deploy-staging.yml`) |
 | `npm run tokens` | Regenerate `brand/tokens/tokens.css` from `brand/tokens/tokens.json` |
 | `npm test` | Sign-up validation, `Code.gs` and 360Pay tests (Node test runner + built-in SQLite) |
 | `npm run check:keys` | Check the `.env` keys against PostHog and the Apps Script endpoint (prints no secrets, writes no rows) |

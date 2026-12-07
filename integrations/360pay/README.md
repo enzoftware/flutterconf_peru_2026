@@ -96,15 +96,30 @@ they do not provide the payment routes. With incomplete configuration, the form 
 The page uses production-ready wording in every environment. Sandbox remains a provider setting;
 it does not grant a real entry even though the visual confirmation uses the same customer-facing copy.
 
-The public webhook requires HTTPS and cannot target localhost. Use a separate sandbox Worker and database,
-or an HTTPS development tunnel, to test actual webhook delivery. Do not point a production subscription at local data.
+The public webhook requires HTTPS and cannot target localhost. Test real webhook delivery on staging or a PR
+preview (below). Do not point a production subscription at local data.
 
-## First Cloudflare deployment
+## Environments
+
+| | Production | Staging | PR previews |
+| --- | --- | --- | --- |
+| URL | `flutterperu.com` | `staging.flutterperu.com` | `pr-<n>-flutterconf-peru-2026-staging.jjleoncamilo.workers.dev` |
+| Worker | `flutterconf-peru-2026` | `flutterconf-peru-2026-staging` | preview versions of the staging Worker |
+| Deploys | published GitHub release (`deploy-cloudflare.yml`) | push to `main` (`deploy-staging.yml`) | PR opened or updated (`preview.yml`) |
+| 360Pay | live, `pk_live_…` | sandbox, `pk_test_…` | sandbox (staging secrets) |
+| D1 | `flutterconf-peru-2026-payments` | `flutterconf-peru-2026-payments-staging` | the staging database |
+
+Both databases exist and their IDs are in `wrangler.jsonc` (`env.staging` for staging). Staging and previews
+are built with `npm run build:staging`: no PostHog key and an `X-Robots-Tag: noindex` header.
+A preview version shares the staging Worker's bindings and secrets, so a sandbox purchase on a preview is
+confirmed by the staging webhook and shows as paid on the preview. Previews do not apply the PR's D1
+migrations; staging gets them when the PR merges. `wrangler versions upload` never changes the active version.
+
+## Cloudflare configuration
 
 1. Authenticate with `npx wrangler login`.
-2. Create durable storage with `npx wrangler d1 create flutterconf-peru-2026-payments`.
-3. Replace the placeholder `database_id` in `wrangler.jsonc` with the ID returned by Cloudflare.
-4. Set these Worker secrets using `npx wrangler secret put NAME` for each name:
+2. Set the Worker secrets of each environment with `npx wrangler secret put NAME` (production) and
+   `npx wrangler secret put NAME --env staging` (staging, sandbox values):
 
    ```text
    STUDIO_API_KEY
@@ -113,23 +128,35 @@ or an HTTPS development tunnel, to test actual webhook delivery. Do not point a 
    STUDIO_WEBHOOK_SECRET
    ```
 
-5. Apply the schema with `npx wrangler d1 migrations apply PAYMENTS_DB --remote`.
-6. Build and deploy with `npm run deploy:cf` after the configuration is complete.
+   Wrangler refuses `secret put` while the Worker's latest version is not the deployed one, which happens on
+   staging after any PR preview upload. Run `npm run deploy:staging` from an up-to-date `main` first.
 
-In 360studio **API y webhooks → Webhooks**, create a **Pago confirmado / PAYMENT_PAID** subscription:
+   Where the values come from in 360studio (open the Business overview, then **Administración → API y webhooks**):
+   - `STUDIO_API_KEY`: **API keys**. The full key is only shown when it is created or rotated.
+   - `STUDIO_WORKSPACE_ID`: **API keys → Workspaces y acceso por API key → `x-workspace-id`**.
+   - `STUDIO_PAYMENT_PREFIX`: **API keys → Datos de integración → Prefijo de recaudo**.
+   - `STUDIO_WEBHOOK_SECRET`: **Webhooks**, shown when the subscription is created.
+
+3. The deploy workflows apply the schema. By hand: `npx wrangler d1 migrations apply PAYMENTS_DB --remote --env=""`
+   (production) or `--env staging`.
+4. Deploy by hand with `npm run deploy:cf` (production) or `npm run deploy:staging`.
+
+In 360studio **API y webhooks → Webhooks**, create a **Pago confirmado / PAYMENT_PAID** subscription per
+environment, in the matching sandbox or live Business configuration:
 
 ```text
-https://flutterperu.com/api/payments/webhook
+https://flutterperu.com/api/payments/webhook          production
+https://staging.flutterperu.com/api/payments/webhook  staging and PR previews
 ```
 
-Save its full signing secret as `STUDIO_WEBHOOK_SECRET`. Keep the default payload shape and do not add
-payload mappings. The public `/v1` API cannot create or manage webhook subscriptions. Use **Enviar prueba**
+Save each full signing secret as that environment's `STUDIO_WEBHOOK_SECRET`. Keep the default payload shape:
+**Incluir campos no mapeados** on, and no payload mapping or additional fields. With that switch off and no mapping,
+360studio sends an empty JSON body and the Worker answers `400 bad_request`, even to **Enviar prueba**. The public `/v1` API cannot create or manage webhook subscriptions. Use **Enviar prueba**
 and verify an HTTP 200 delivery in the history, then run a coordinated sandbox payment before enabling production.
 
-The release workflow runs the tests, applies D1 migrations and deploys the Worker. Worker secrets are managed
-in Cloudflare independently of the public build-time PostHog/Google Sheets variables. Its Cloudflare token
-needs D1 access in addition to Worker deployment permissions. The placeholder database ID must be replaced
-before the release workflow can succeed. No live infrastructure or secrets are provisioned by this code change.
+The deploy workflows run the tests, apply D1 migrations and deploy the Worker. Worker secrets are managed
+in Cloudflare independently of the public build-time PostHog/Google Sheets variables. The `CLOUDFLARE_API_TOKEN`
+repository secret needs **Account · D1 · Edit** in addition to the Worker deployment permissions.
 
 `PAYMENTS_ENABLED=false` stops **new** orders while keeping existing orders, recovery and webhooks available.
 During a planned signing-secret rotation, optionally configure `STUDIO_WEBHOOK_PREVIOUS_SECRET` until older

@@ -1,0 +1,28 @@
+name: Install Monchila
+description: >-
+  Writes the licensed Monchila WOFF2s from secrets (brand/fonts/monchila/README.md). Monchila is never committed;
+  only the two fixed WOFF2 files are installed. Without them the headings fall back to FlutterChicha.
+inputs:
+  woff2:
+    description: Base64 of Monchila.woff2 (secrets.MONCHILA_WOFF2)
+    required: false
+  silueta-woff2:
+    description: Base64 of MonchilaSilueta.woff2 (secrets.MONCHILA_SILUETA_WOFF2)
+    required: false
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MONCHILA_WOFF2: ${{ inputs.woff2 }}
+        MONCHILA_SILUETA_WOFF2: ${{ inputs.silueta-woff2 }}
+      run: |
+        if [ -z "$MONCHILA_WOFF2" ] || [ -z "$MONCHILA_SILUETA_WOFF2" ]; then
+          echo "::warning::MONCHILA_WOFF2 / MONCHILA_SILUETA_WOFF2 are not set: headings fall back to FlutterChicha."
+          exit 0
+        fi
+        printf '%s' "$MONCHILA_WOFF2" | base64 -d > brand/fonts/monchila/Monchila.woff2
+        printf '%s' "$MONCHILA_SILUETA_WOFF2" | base64 -d > brand/fonts/monchila/MonchilaSilueta.woff2
+        for f in brand/fonts/monchila/*.woff2; do
+          [ "$(head -c 4 "$f")" = "wOF2" ] || { echo "::error::$f is not a WOFF2 file (check the secret)"; exit 1; }
+        done
