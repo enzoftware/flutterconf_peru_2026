@@ -149,8 +149,9 @@ https://flutterperu.com/api/payments/webhook          production
 https://staging.flutterperu.com/api/payments/webhook  staging and PR previews
 ```
 
-Save each full signing secret as that environment's `STUDIO_WEBHOOK_SECRET`. Keep the default payload shape and do not add
-payload mappings. The public `/v1` API cannot create or manage webhook subscriptions. Use **Enviar prueba**
+Save each full signing secret as that environment's `STUDIO_WEBHOOK_SECRET`. Keep the default payload shape:
+**Incluir campos no mapeados** on, and no payload mapping or additional fields. With that switch off and no mapping,
+360studio sends an empty JSON body and the Worker answers `400 bad_request`, even to **Enviar prueba**. The public `/v1` API cannot create or manage webhook subscriptions. Use **Enviar prueba**
 and verify an HTTP 200 delivery in the history, then run a coordinated sandbox payment before enabling production.
 
 The deploy workflows run the tests, apply D1 migrations and deploy the Worker. Worker secrets are managed
