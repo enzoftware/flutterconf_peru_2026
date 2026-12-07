@@ -55,7 +55,13 @@ function setup(t) {
   };
   const coupons = new Map();
   const requests = [];
+  const verifications = [];
   globalThis.fetch = async (url, init) => {
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      const body = JSON.parse(init.body);
+      verifications.push(body);
+      return Response.json({ success: body.secret === env.TURNSTILE_SECRET_KEY && body.response === 'human-token' });
+    }
     assert.equal(init.headers.Authorization, `Bearer ${env.STUDIO_API_KEY}`);
     assert.equal(init.headers['x-workspace-id'], workspace);
     assert.equal(init.redirect, 'manual');
@@ -78,7 +84,7 @@ function setup(t) {
     const id = url.split('/').at(-1);
     return Response.json({ success: true, data: [...coupons.values()].find((c) => c.id === id) });
   };
-  return { env, db, coupons, requests };
+  return { env, db, coupons, requests, verifications };
 }
 
 function orderRequest(token = randomUUID(), data = buyer, method = 'POST', origin = 'https://flutterperu.com') {
@@ -224,7 +230,7 @@ test('attendee roles are validated and kept with the order without changing the 
   }
   assert.equal(requests.length, 0);
   for (const role of ['estudiante', 'dev-flutter', 'dev-otro', 'diseno-producto', 'lider-empresa', 'otro']) {
-    const order = await create(env, randomUUID(), { ...buyer, role });
+    const order = await create(env, randomUUID(), { ...buyer, role, email: `${role}@example.com` });
     const saved = db.sqlite.prepare('SELECT customer_role, amount_minor FROM payment_orders WHERE payment_coupon_code = ?').get(order.payment_coupon_code);
     assert.equal(saved.customer_role, role);
     assert.equal(saved.amount_minor, 3000);
@@ -328,8 +334,9 @@ test('signed multi-coupon delivery is fully persisted, including when external_r
 
 test('a 60-coupon delivery stays below D1 Free subrequest limits and confirms every order', async (t) => {
   const { env, db, coupons } = setup(t);
+  env.PAYMENTS_CAPACITY = '100';
   for (let index = 1; index <= 60; index++) {
-    const request = orderRequest();
+    const request = orderRequest(randomUUID(), { ...buyer, email: `group${index}@example.com` });
     request.headers.set('CF-Connecting-IP', `192.0.2.${index}`);
     const response = await payments(request, env);
     assert.equal(response.status, 200);
@@ -470,7 +477,7 @@ test('creation quotas limit new orders while preserving retries for existing ord
   const { env, coupons } = setup(t);
   const first = randomUUID();
   await create(env, first);
-  for (let i = 0; i < 9; i++) await create(env);
+  for (let i = 0; i < 9; i++) await create(env, randomUUID(), { ...buyer, email: `quota${i}@example.com` });
   assert.equal((await payments(orderRequest(), env)).status, 429);
   assert.equal((await payments(orderRequest(first), env)).status, 200);
   assert.equal(coupons.size, 10);
@@ -488,4 +495,99 @@ test('provider identity/amount mismatches are rejected and oversized bodies are 
   assert.equal(db.sqlite.prepare('SELECT coupon_id FROM payment_orders').get().coupon_id, null);
   const request = orderRequest(randomUUID(), { ...buyer, name: 'x'.repeat(5000) });
   assert.equal((await payments(request, env)).status, 413);
+});
+
+test('with Turnstile on, only a verified browser can open a new order; retries of it skip the check', async (t) => {
+  const { env, db, requests, verifications } = setup(t);
+  Object.assign(env, { TURNSTILE_SITE_KEY: '0x4AAAAAAA-synthetic-site', TURNSTILE_SECRET_KEY: 'synthetic-turnstile-secret' });
+  const catalog = await (await payments(new Request('https://flutterperu.com/api/payments/catalog'), env)).json();
+  assert.equal(catalog.turnstile_site_key, env.TURNSTILE_SITE_KEY);
+  for (const turnstile of [undefined, '', 'bot-token', 'x'.repeat(3000)]) {
+    const response = await payments(orderRequest(randomUUID(), { ...buyer, turnstile }), env);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, 'verification');
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM payment_orders').get().n, 0);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM payment_rate_limits').get().n, 0, 'rejected bots spend no quota');
+  const token = randomUUID();
+  const order = await create(env, token, { ...buyer, turnstile: 'human-token' });
+  const checks = verifications.length;
+  assert.deepEqual(await create(env, token, { ...buyer, turnstile: 'already-used' }), order);
+  assert.deepEqual(await create(env, token, buyer), order);
+  assert.equal(verifications.length, checks);
+  assert.equal(verifications.at(-1).secret, env.TURNSTILE_SECRET_KEY);
+});
+
+test('Turnstile outages fail closed, and half-configured keys disable the checkout', async (t) => {
+  const { env } = setup(t);
+  Object.assign(env, { TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'synthetic-turnstile-secret' });
+  const provider = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('turnstile')) throw new TypeError('network');
+    return provider(url, init);
+  };
+  assert.equal((await payments(orderRequest(randomUUID(), { ...buyer, turnstile: 'human-token' }), env)).status, 503);
+  const catalog = () => payments(new Request('https://flutterperu.com/api/payments/catalog'), env).then((r) => r.json());
+  delete env.TURNSTILE_SITE_KEY;
+  assert.equal((await catalog()).enabled, false);
+  assert.equal((await payments(orderRequest(), env)).status, 503);
+  env.TURNSTILE_SITE_KEY = 'site';
+  Object.assign(env, { STUDIO_API_BASE_URL: 'https://api.360studio.app/v1', STUDIO_API_KEY: 'pk_live_synthetic_key' });
+  assert.equal((await catalog()).enabled, true);
+  delete env.TURNSTILE_SITE_KEY;
+  delete env.TURNSTILE_SECRET_KEY;
+  assert.equal((await catalog()).enabled, false, 'production requires Turnstile');
+});
+
+test('seats: unpaid orders hold a seat for a while, paid ones keep it, and a full room stops new orders', async (t) => {
+  const { env, db, coupons } = setup(t);
+  env.PAYMENTS_CAPACITY = '2';
+  const catalog = () => payments(new Request('https://flutterperu.com/api/payments/catalog'), env).then((r) => r.json());
+  const first = randomUUID();
+  await create(env, first, { ...buyer, email: 'uno@example.com' });
+  await create(env, randomUUID(), { ...buyer, email: 'dos@example.com' });
+  assert.deepEqual([(await catalog()).seats_available, (await catalog()).sold_out], [false, false]);
+  const held = await payments(orderRequest(randomUUID(), { ...buyer, email: 'tres@example.com' }), env);
+  assert.equal(held.status, 409);
+  assert.equal((await held.json()).error, 'seats_held');
+  assert.equal(coupons.size, 2);
+  // The existing buyer can still retry and poll while the room is full.
+  assert.equal((await payments(orderRequest(first, { ...buyer, email: 'uno@example.com' }), env)).status, 200);
+  assert.equal((await payments(orderRequest(first, null, 'GET'), env)).status, 200);
+  // An abandoned order stops holding its seat after the hold window; a paid one never does.
+  db.sqlite.exec("UPDATE payment_orders SET created_at = '2026-01-01T00:00:00.000Z' WHERE customer_email = 'dos@example.com'");
+  const paid = [...coupons.values()].find((coupon) => coupon.customer_name === buyer.name && coupon.external_ref);
+  assert.equal((await payments(signed([paidEvent(paid)]), env)).status, 200);
+  assert.equal((await catalog()).seats_available, true);
+  await create(env, randomUUID(), { ...buyer, email: 'tres@example.com' });
+  db.sqlite.exec("UPDATE payment_orders SET status = 'paid'");
+  assert.equal((await catalog()).sold_out, true);
+  const soldOut = await payments(orderRequest(randomUUID(), { ...buyer, email: 'cuatro@example.com' }), env);
+  assert.equal(soldOut.status, 409);
+  assert.equal((await soldOut.json()).error, 'sold_out');
+});
+
+test('simultaneous buyers cannot overfill the room', async (t) => {
+  const { env, db } = setup(t);
+  env.PAYMENTS_CAPACITY = '3';
+  const responses = await Promise.all(Array.from({ length: 8 }, (_, i) => {
+    const request = orderRequest(randomUUID(), { ...buyer, email: `rush${i}@example.com` });
+    request.headers.set('CF-Connecting-IP', `198.51.100.${i}`);
+    return payments(request, env);
+  }));
+  assert.equal(responses.filter((r) => r.status === 200).length, 3);
+  assert.equal(responses.filter((r) => r.status === 409).length, 5);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM payment_orders').get().n, 3);
+});
+
+test('one email address can hold only a few unpaid orders at a time', async (t) => {
+  const { env, db } = setup(t);
+  for (let i = 0; i < 3; i++) await create(env);
+  const limited = await payments(orderRequest(), env);
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error, 'email_limit');
+  await create(env, randomUUID(), { ...buyer, email: 'MARIA2@example.com ' });
+  db.sqlite.exec(`UPDATE payment_orders SET status = 'paid' WHERE customer_email = '${buyer.email}'`);
+  await create(env);
 });
