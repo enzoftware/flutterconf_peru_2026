@@ -1,6 +1,6 @@
 // Cloudflare Worker that serves the static build (`dist/`) at flutterperu.com.
 // Workers Static Assets serves every page and file, so those requests cost no Worker invocations.
-// The script (worker/index.js) only runs for /ingest/*, the PostHog reverse proxy.
+// The script runs for /ingest/* (PostHog) and /api/payments/* (360Pay).
 // Build with `npm run build:cf` first (root base path, the flutterperu.com site URL and the proxy host).
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -10,7 +10,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/ingest/*"],
+    "run_worker_first": ["/ingest/*", "/api/payments/*"],
     // Astro writes /brand/index.html, so /brand redirects to /brand/ and /brand/ serves the page.
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
@@ -22,5 +22,16 @@
   ],
   "workers_dev": false,
   "preview_urls": false,
+  // Create this database and replace database_id before deployment. See integrations/360pay/README.md.
+  "d1_databases": [{
+    "binding": "PAYMENTS_DB",
+    "database_name": "flutterconf-peru-2026-payments",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "worker/migrations"
+  }],
+  "vars": {
+    "PAYMENTS_ENABLED": "true",
+    "STUDIO_API_BASE_URL": "https://api.360studio.app/v1"
+  },
   "observability": { "enabled": true }
 }

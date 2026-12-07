@@ -95,6 +95,20 @@ export const collections = {
       featured: z.boolean(), badge: z.string().nullable(), url: link,
     }),
   }),
+  /** In-page instructions for banks paid by service code instead of QR. */
+  paymentInstructions: defineCollection({
+    loader: file('src/content/paymentInstructions.json'),
+    schema: z.object({
+      title: z.string(),
+      steps: z.array(z.object({ title: z.string(), text: z.string(), showAmount: z.boolean().default(false) })).min(3).max(7),
+      sources: z.array(z.url()).min(1),
+    }),
+  }),
+  /** Customer-facing copy after a confirmed payment. */
+  paymentConfirmation: defineCollection({
+    loader: file('src/content/paymentConfirmation.json'),
+    schema: z.object({ title: z.string(), message: z.string(), note: z.string() }),
+  }),
   /** Social networks. Team: Comunicaciones. */
   social: defineCollection({
     loader: file('src/content/social.json'),

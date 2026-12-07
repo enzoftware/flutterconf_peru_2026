@@ -1,9 +1,11 @@
+import { payments } from './payments.js';
+
 /**
  * PostHog reverse proxy for flutterperu.com: /ingest/* → PostHog US cloud.
  *
  * Ad blockers drop requests to *.posthog.com, and the landing's audience (developers) runs them a lot,
  * so analytics.ts talks to https://flutterperu.com/ingest instead (`build:cf` sets PUBLIC_POSTHOG_HOST).
- * Only /ingest/* runs this script (`assets.run_worker_first` in wrangler.jsonc); Workers Static Assets
+ * /ingest/* and /api/payments/* run this script (`assets.run_worker_first` in wrangler.jsonc); Workers Static Assets
  * keeps serving every page and file without a Worker invocation.
  *
  * Follows PostHog's Cloudflare proxy guide: /static/* and /array/* (the library and the remote config)
@@ -16,6 +18,7 @@ const ASSET_HOST = 'us-assets.i.posthog.com';
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/payments/')) return payments(request, env);
     if (!url.pathname.startsWith(`${PREFIX}/`)) return env.ASSETS.fetch(request);
 
     const path = url.pathname.slice(PREFIX.length) + url.search;

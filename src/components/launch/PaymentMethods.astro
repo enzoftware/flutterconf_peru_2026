@@ -1,0 +1,47 @@
+---
+import { getCollection } from 'astro:content';
+import { PAYMENT_BANKS } from '../../lib/payment-links';
+
+const instructions = await getCollection('paymentInstructions');
+---
+<div class="checkout-methods" data-payment-methods>
+  <fieldset class="checkout-banks" data-bank-picker hidden>
+    <legend>Elige tu banco o billetera</legend>
+    <div class="checkout-bank-list">
+      {PAYMENT_BANKS.map((bank) => (
+        <label class="checkout-bank" data-bank-option={bank.id} hidden>
+          <input type="radio" name="payment_bank" value={bank.id} aria-label={bank.label} disabled />
+          <span class="checkout-bank-row">
+            <b class="checkout-bank-name">{bank.label}</b>
+          </span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+  <div class="checkout-bank-payment" data-selected-bank hidden>
+    <div class="checkout-bank-payment" data-bank-digital>
+      <p class="checkout-mobile" data-bank-instructions></p>
+      <a class="bt dk checkout-pay checkout-mobile" data-bank-open target="_blank" rel="noopener noreferrer"></a>
+      <figure class="checkout-qr" data-payment-qr>
+        <img data-qr width="246" height="246" alt="QR para pagar tu entrada desde tu celular" />
+        <figcaption>Escanea con la cámara de tu celular para pagar con <b data-bank-label></b>.</figcaption>
+      </figure>
+    </div>
+    <div class="checkout-bank-steps" data-bank-manual hidden>
+      {instructions.map(({ id, data }) => (
+        <section data-bank-steps={id} aria-label={data.title} hidden>
+          <h3>{data.title}</h3>
+          <ol class="checkout-step-list" role="list">
+            {data.steps.map((step, index) => (
+              <li>
+                <span class="checkout-step-number" aria-hidden="true">{index + 1}</span>
+                <div><b>{step.title}</b><p>{step.text}</p>{step.showAmount && <strong class="checkout-step-amount" data-step-amount></strong>}</div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  </div>
+  <p data-bank-unavailable hidden>Las opciones de las apps no están disponibles por ahora. Puedes usar tu código para pagar en el servicio 360Pay de tu banco.</p>
+</div>

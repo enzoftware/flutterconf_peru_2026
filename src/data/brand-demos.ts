@@ -3,6 +3,8 @@
  * `brand/css/components.css`, so the code shown is exactly what marketing can paste into a template.
  * `a` is the path prefix of the brand assets (relative `../assets/` in snippets, absolute on the page).
  */
+import tickets from '../content/tickets.json';
+const ticket = tickets[0];
 const LAYERS = ['sh', 'k', 'b', 'y', 'n', 'h'];
 
 /** FlutterChicha lettering markup (the six stacked layers plus a screen-reader copy). */
@@ -48,20 +50,10 @@ export const DEMOS: Demo[] = [
 </div>` },
   { id: 'entrada', name: 'Entrada', guide: 'Entrada', html: () => `<div class="fcp-ticket-wrap">
   <div class="fcp-ticket">
-    <h3>General</h3>
-    <div class="pr"><small>S/</small>60</div>
-    <p class="nt">Precio de ejemplo</p>
-    <ul><li>Todas las charlas</li><li>Almuerzo y café</li><li>Sticker de Dash</li></ul>
+    <h3>${ticket.name}</h3>
+    <div class="pr"><small>S/</small>${ticket.price}</div>
+    <p class="nt">${ticket.note}</p>
     <a class="fcp-btn is-sm" href="#">Comprar</a>
-  </div>
-</div>
-<div class="fcp-ticket-wrap" style="--k:var(--red)">
-  <div class="fcp-ticket is-featured">
-    <h3>Estudiante</h3>
-    <div class="pr"><small>S/</small>35</div>
-    <p class="nt">Precio de ejemplo</p>
-    <ul><li>Todas las charlas</li><li>Almuerzo y café</li></ul>
-    <a class="fcp-btn is-sm is-dark" href="#">Comprar</a>
   </div>
 </div>` },
   { id: 'burbuja', name: 'Burbuja de Dash', html: () => `<span class="fcp-bubble">¡Hola, causa! Sigue bajando</span>` },

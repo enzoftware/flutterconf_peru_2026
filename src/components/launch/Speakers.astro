@@ -1,7 +1,7 @@
 ---
 /**
  * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json), with no talk yet,
- * plus a closing card that sends people to the sign-up form. Cards are a plain grid at every width.
+ * plus a closing card that sends people to the checkout. Cards are a plain grid at every width.
  */
 import { Picture } from 'astro:assets';
 import Neon from '../Neon.astro';
@@ -43,8 +43,8 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
       <li class="skc skc-more" data-r="up" style={`--k:${ACC[speakers.length % ACC.length]};--rt:${tilt(speakers.length)};--d:${speakers.length * 0.08}s`}>
         <div class="skc-md" aria-hidden="true"><Dash flag={false} /></div>
         <h3>¿Quién más viene?</h3>
-        <p>Revelamos nuevos nombres en las próximas semanas. Regístrate y te avisamos primero.</p>
-        <a class="bt sm" href="#registro" data-ev="cta_click" data-ev-label="speakers_register">Avísame primero</a>
+        <p>Revelamos nuevos nombres en las próximas semanas. Separa tu entrada y acompáñanos.</p>
+        <a class="bt sm" href="#entradas" data-ev="cta_click" data-ev-label="speakers_tickets">Comprar mi entrada</a>
       </li>
     </ul>
   </div>

@@ -1,0 +1,26 @@
+---
+import { getCollection } from 'astro:content';
+import Dash from '../Dash.astro';
+import Neon from '../Neon.astro';
+import { sparkle } from '../../lib/art';
+
+const messages = await getCollection('paymentConfirmation');
+const message = messages.find(({ id }) => id === 'paid')!.data;
+---
+<section class="checkout-confirmation" data-payment-confirmed hidden tabindex="-1" role="status" aria-live="polite" aria-atomic="true">
+  <div class="checkout-confirm-art" aria-hidden="true">
+    <span class="checkout-confirm-spark spark-one" set:html={sparkle('#FFF275')} />
+    <span class="checkout-confirm-spark spark-two" set:html={sparkle('#F25D50')} />
+    <div class="checkout-confirm-dash"><Dash flag={false} /></div>
+    <span class="checkout-confirm-seal"><svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 16 6 6 12-13" /></svg></span>
+  </div>
+  <div class="checkout-confirm-message">
+    <h3 class="checkout-confirm-title"><Neon text={message.title} /></h3>
+    <p class="checkout-confirm-body">{message.message}</p>
+    <p class="checkout-confirm-note">{message.note}</p>
+  </div>
+  <dl class="checkout-confirm-summary">
+    <div><dt>Entrada</dt><dd data-confirm-ticket></dd></div>
+    <div><dt>Total pagado</dt><dd data-confirm-amount></dd></div>
+  </dl>
+</section>
