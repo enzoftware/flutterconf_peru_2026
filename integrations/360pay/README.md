@@ -128,6 +128,15 @@ migrations; staging gets them when the PR merges. `wrangler versions upload` nev
    STUDIO_WEBHOOK_SECRET
    ```
 
+   Wrangler refuses `secret put` while the Worker's latest version is not the deployed one, which happens on
+   staging after any PR preview upload. Run `npm run deploy:staging` from an up-to-date `main` first.
+
+   Where the values come from in 360studio (open the Business overview, then **Administración → API y webhooks**):
+   - `STUDIO_API_KEY`: **API keys**. The full key is only shown when it is created or rotated.
+   - `STUDIO_WORKSPACE_ID`: **API keys → Workspaces y acceso por API key → `x-workspace-id`**.
+   - `STUDIO_PAYMENT_PREFIX`: **API keys → Datos de integración → Prefijo de recaudo**.
+   - `STUDIO_WEBHOOK_SECRET`: **Webhooks**, shown when the subscription is created.
+
 3. The deploy workflows apply the schema. By hand: `npx wrangler d1 migrations apply PAYMENTS_DB --remote --env=""`
    (production) or `--env staging`.
 4. Deploy by hand with `npm run deploy:cf` (production) or `npm run deploy:staging`.
