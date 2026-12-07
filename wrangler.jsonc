@@ -22,16 +22,36 @@
   ],
   "workers_dev": false,
   "preview_urls": false,
-  // Create this database and replace database_id before deployment. See integrations/360pay/README.md.
   "d1_databases": [{
     "binding": "PAYMENTS_DB",
     "database_name": "flutterconf-peru-2026-payments",
-    "database_id": "00000000-0000-0000-0000-000000000000",
+    "database_id": "31d68125-0d38-44af-aced-4a6f03f0414e",
     "migrations_dir": "worker/migrations"
   }],
   "vars": {
     "PAYMENTS_ENABLED": "true",
     "STUDIO_API_BASE_URL": "https://api.360studio.app/v1"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "env": {
+    // staging.flutterperu.com: every push to main (deploy-staging.yml), 360Pay sandbox and its own D1.
+    // PR previews are versions of this Worker (preview.yml), so they share its database, secrets and webhook.
+    // Wrangler does not inherit routes, vars or bindings into an environment: keep them complete here.
+    "staging": {
+      "name": "flutterconf-peru-2026-staging",
+      "routes": [{ "pattern": "staging.flutterperu.com", "custom_domain": true }],
+      "workers_dev": true,
+      "preview_urls": true,
+      "d1_databases": [{
+        "binding": "PAYMENTS_DB",
+        "database_name": "flutterconf-peru-2026-payments-staging",
+        "database_id": "7aca416f-8562-4e8f-9a45-c862e374c4fd",
+        "migrations_dir": "worker/migrations"
+      }],
+      "vars": {
+        "PAYMENTS_ENABLED": "true",
+        "STUDIO_API_BASE_URL": "https://sandbox.api.360studio.app/v1"
+      }
+    }
+  }
 }

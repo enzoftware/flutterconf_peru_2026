@@ -1,0 +1,61 @@
+name: PR preview (Cloudflare Worker)
+
+# Every PR from this repository uploads a preview version of the staging Worker under a stable alias,
+# https://pr-<number>-flutterconf-peru-2026-staging.<WORKERS_DEV>, and comments the link on the PR.
+# `wrangler versions upload` never changes the active version, so staging and production stay untouched.
+# Previews share the staging D1, secrets and 360Pay sandbox webhook: a sandbox purchase confirms there too.
+# They do not apply the PR's D1 migrations; staging gets them when the PR merges.
+# Fork PRs are skipped: they get no secrets.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # The account's workers.dev subdomain (Workers & Pages → Settings in the Cloudflare dashboard).
+  WORKERS_DEV: jjleoncamilo.workers.dev
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/monchila
+        with:
+          woff2: ${{ secrets.MONCHILA_WOFF2 }}
+          silueta-woff2: ${{ secrets.MONCHILA_SILUETA_WOFF2 }}
+      - name: Build
+        run: |
+          echo "URL=https://pr-$PR-flutterconf-peru-2026-staging.$WORKERS_DEV" >> "$GITHUB_ENV"
+          SITE_URL="https://pr-$PR-flutterconf-peru-2026-staging.$WORKERS_DEV" npm run build:staging
+      - name: Upload preview version
+        run: npx wrangler versions upload --env staging --preview-alias "pr-$PR" --message "PR #$PR @ ${HEAD_SHA::7}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Comment the preview link
+        run: |
+          body="**Preview:** $URL
+
+          Commit \`${HEAD_SHA::7}\` · 360Pay sandbox · shares the staging database · noindex"
+          gh pr comment "$PR" --edit-last --create-if-none --body "$body"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
