@@ -73,7 +73,7 @@
   .ln .ph:nth-child(even){ margin-top:26px }
 }
 
-/* ---------- confirmed speakers (sticker cards, no talks yet) ---------- */
+/* ---------- confirmed speakers (sticker cards with their talk) ---------- */
 .ln .sk{ padding-top:110px; padding-bottom:100px }
 .ln .skl{ max-width:560px; margin:0 auto 46px; text-align:center; font-size:18px; font-weight:500 }
 .ln .skg{ list-style:none; padding:0; margin:0 auto; max-width:1120px; display:grid; gap:34px 26px; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)) }
@@ -89,7 +89,7 @@
 .ln .skc-r b{ display:block; font-weight:800; color:var(--rey) }
 .ln .skc-bio{ flex:1; margin:10px 2px 16px; font-size:14px; line-height:1.45; color:#2A3550 }
 .ln .skc-f{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:12px 2px 0; border-top:3px dashed color-mix(in srgb, var(--ink) 30%, transparent) }
-.ln .skc-t{ font:400 11px/1 Bungee, sans-serif; letter-spacing:.04em; background:var(--k); border:2px solid var(--ink); border-radius:999px; padding:6px 9px 5px }
+.ln .skc-t{ font:400 11px/1.35 Bungee, sans-serif; letter-spacing:.04em; background:var(--k); border:2px solid var(--ink); border-radius:12px; padding:5px 10px 4px }
 .ln .skc-f a{ font-weight:700; font-size:14px; color:var(--ink) }
 .ln .skc-more{ justify-content:center; align-items:center; gap:12px; text-align:center; background:color-mix(in srgb, var(--pa) 8%, transparent); color:var(--pa); border:4px dashed var(--ye); box-shadow:none; padding:26px 20px }
 .ln .skc-more h3{ margin:0; color:var(--ye) }
@@ -109,6 +109,10 @@
   .ln .skc-bio{ margin:14px 2px }
   .ln .skc-md{ width:110px }
 }
+
+/* ---------- agenda (pinned track from landing.css) ---------- */
+/* Above the Forma viva layer, which otherwise tints the slots that pass under it. */
+.ln .ag{ z-index:2 }
 
 /* ---------- save the date ---------- */
 .ln #fecha{ padding-top:110px }

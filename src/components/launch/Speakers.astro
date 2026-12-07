@@ -1,6 +1,6 @@
 ---
 /**
- * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json), with no talk yet,
+ * "Ponentes confirmados": one sticker card per confirmed speaker (src/content/speakers.json) with their talk,
  * plus a closing card that sends people to the checkout. Cards are a plain grid at every width.
  */
 import { Picture } from 'astro:assets';
@@ -21,7 +21,7 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
   <div class="wrap">
     <span class="kick" data-r="up" style="--kc:#FFF275">Ponentes confirmados</span>
     <h2 data-r="pop"><Neon text={'¿Quién sube\nal escenario?'} /></h2>
-    <p class="skl" data-r="up">Estos son los primeros nombres. Las charlas las anunciamos pronto.</p>
+    <p class="skl" data-r="up">Cinco charlas de Flutter y Dart en un solo escenario. Mira a qué hora va cada una en la <a href="#agenda">agenda</a>.</p>
     <ul class="skg">
       {speakers.map((s, i) => (
         <li class="skc" data-r="up" style={`--k:${ACC[i % ACC.length]};--rt:${tilt(i)};--d:${i * 0.08}s`}>
@@ -32,7 +32,7 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
             {s.badge && <span class="skc-b">{s.badge}</span>}
           </div>
           <h3>{s.name}</h3>
-          <p class="skc-r">{s.role}<b>{s.company}</b></p>
+          <p class="skc-r">{s.role}{s.company && <b>{s.company}</b>}</p>
           <p class="skc-bio">{s.bio}</p>
           <div class="skc-f">
             <span class="skc-t">{s.talk ?? 'Charla por anunciar'}</span>
@@ -42,8 +42,8 @@ const network = (url: string) => (/linkedin\.com/.test(url) ? 'LinkedIn' : 'Perf
       ))}
       <li class="skc skc-more" data-r="up" style={`--k:${ACC[speakers.length % ACC.length]};--rt:${tilt(speakers.length)};--d:${speakers.length * 0.08}s`}>
         <div class="skc-md" aria-hidden="true"><Dash flag={false} /></div>
-        <h3>¿Quién más viene?</h3>
-        <p>Revelamos nuevos nombres en las próximas semanas. Separa tu entrada y acompáñanos.</p>
+        <h3>¿Ya tienes tu entrada?</h3>
+        <p>Cinco charlas, un solo escenario y todo un día de Flutter. Separa tu entrada y acompáñanos.</p>
         <a class="bt sm" href="#entradas" data-ev="cta_click" data-ev-label="speakers_tickets">Comprar mi entrada</a>
       </li>
     </ul>

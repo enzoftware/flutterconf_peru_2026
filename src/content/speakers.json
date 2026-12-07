@@ -8,7 +8,7 @@
     "bio": "Diego Velásquez (@diegoveloper) es ingeniero de software en una fintech de San Francisco y Google Developer Expert en Flutter. Lleva más de 15 años programando, construye apps propias en sus ratos libres y crea contenido en YouTube.",
     "link": "https://www.linkedin.com/in/diegoveloper/",
     "photo": "./speakers/diego-velasquez.jpg",
-    "talk": null
+    "talk": "Flutter en tiempos de IA"
   },
   {
     "id": "02",
@@ -19,7 +19,7 @@
     "link": "https://www.linkedin.com/in/alejandro-cumpa-barreto/",
     "photo": "./speakers/alejandro-cumpa.jpg",
     "focus": "50% 30%",
-    "talk": null
+    "talk": "Adiós platform channels: interop nativo directo con FFIgen y JNIgen"
   },
   {
     "id": "03",
@@ -30,6 +30,26 @@
     "link": "https://www.linkedin.com/in/angela-irka-enciso-camacho-6394281b6/",
     "photo": "./speakers/angela-enciso.jpg",
     "focus": "62% 50%",
-    "talk": null
+    "talk": "Wingardium Flutterosa: conjurando aplicaciones móviles con IA"
+  },
+  {
+    "id": "04",
+    "name": "Brian Castillo",
+    "role": "CEO & Founder",
+    "company": "Taya",
+    "badge": "GDE Firebase",
+    "bio": "Brian es Google Developer Expert en Firebase con los niveles de soft skills subidos al máximo. Es CEO de Taya, una startup peruana de HR Tech que creó un agente de voz capaz de llevar una entrevista de personal, pero no deja de ser un ingeniero que piensa fuera de la caja.",
+    "link": "https://www.linkedin.com/in/briansalvattore/",
+    "photo": "./speakers/brian-castillo.jpg",
+    "talk": "Cómo crear una interfaz de voz con Flutter y Gemini Live API"
+  },
+  {
+    "id": "05",
+    "name": "Hansy Schmitt",
+    "role": "Full Stack Web-Mobile Developer",
+    "bio": "Le apasionan la tecnología, el hardware y la ingeniería inversa. Explora cómo funcionan las cosas, experimenta con protocolos, desarrolla software y convierte ideas en proyectos reales. Hoy trabaja en proyectos de hardware, emulación y desarrollo de herramientas.",
+    "link": "https://www.linkedin.com/in/hansy-schmitt-a152329/",
+    "photo": "./speakers/hansy-schmitt.jpg",
+    "talk": "Flutter Internals"
   }
 ]

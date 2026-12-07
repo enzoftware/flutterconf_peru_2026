@@ -70,11 +70,12 @@ export const collections = {
   }),
   /** Confirmed speakers. Team: Speakers. Only add people who authorized the use of their name, photo and bio.
    * `photo` is a path relative to this JSON file (put it in src/content/speakers/); without it the card shows Dash.
-   * `focus` is the CSS object-position of the face in the photo. `talk` stays null until the agenda is out. */
+   * `focus` is the CSS object-position of the face in the photo. `company` is optional for independent speakers.
+   * `talk` is the title of the talk in src/content/agenda.json, or null while it is not announced. */
   speakers: defineCollection({
     loader: file('src/content/speakers.json'),
     schema: ({ image }) => z.object({
-      name: z.string(), role: z.string(), company: z.string(), badge: z.string().optional(),
+      name: z.string(), role: z.string(), company: z.string().optional(), badge: z.string().optional(),
       bio: z.string(), link: z.url(), photo: image().optional(), focus: z.string().optional(), talk: z.string().nullable(),
     }),
   }),

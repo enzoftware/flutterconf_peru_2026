@@ -6,7 +6,7 @@ import { flower, sparkle } from '../../lib/art';
 import { accent, tilt } from '../../lib/palette';
 import event from '../../data/event.json';
 const [weekday, day, , month] = event.dateLong.split(' ');
-const SOON = ['Más ponentes', 'Charlas', 'Agenda'];
+const SOON = ['Sponsors', 'Sorteos', 'Stickers de Dash'];
 ---
 <section class="z" id="fecha" style="--a:#3A0B91;--b:#0553B1">
   <Floater svg={flower('#1CDAC5', '#FFF275', '#021C3F')} x="88%" y="120px" w={72} spd={-240} rot={160} />
@@ -22,7 +22,7 @@ const SOON = ['Más ponentes', 'Charlas', 'Agenda'];
         <p class="cal-h">{event.start.replace(/^0/, '')} → {event.end}</p>
       </div>
       <div class="sdi">
-        <p data-r="up">Un solo día, de <b>9:00 a 15:00</b>, con charlas y talleres de Flutter y Dart. Separa tu entrada y acompáñanos en Bloom Tower.</p>
+        <p data-r="up">Un solo día, de <b>9:00 a 15:00</b>, con cinco charlas de Flutter y Dart. Separa tu entrada y acompáñanos en Bloom Tower.</p>
         <div class="ctas sdb" data-r="up">
           <a class="bt" href="#entradas" data-ev="cta_click" data-ev-label="date_tickets">Comprar mi entrada</a>
         </div>
