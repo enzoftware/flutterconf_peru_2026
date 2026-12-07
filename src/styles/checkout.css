@@ -3,7 +3,10 @@
 .ln .checkout-card{ margin:0; --focus:var(--ink) }
 .ln .checkout-card.is-paid{ box-shadow:10px 10px 0 var(--cy) }
 .ln .checkout .rgg:has([data-payment-result]:not([hidden])){ align-items:start }
-@container lp (max-width:899px){ .ln .checkout .perks{ margin-inline:auto } }
+/* Where the ticket money goes: an ink note under the perks, so it reads on every stop of the blue→yellow blend. */
+.ln .ck-why{ max-width:480px; margin:0 0 20px; padding:14px 18px; background:var(--ink); color:var(--pa); border:3px solid var(--ink); border-radius:16px; box-shadow:4px 4px 0 var(--fu); font-size:15px; font-weight:500; line-height:1.45 }
+.ln .ck-why b{ color:var(--ye) }
+@container lp (max-width:899px){ .ln .checkout .perks, .ln .ck-why{ margin-inline:auto } }
 .ln .checkout-card [data-fields]{ margin:0; padding:0; border:0; display:grid; gap:18px; min-width:0 }
 .ln .checkout-price{ display:grid; gap:4px; margin:0; padding:16px 18px; color:var(--ink); background:var(--ye); border:3px solid var(--ink); border-radius:16px }
 .ln .checkout-price > span{ font:400 14px/1.4 Bungee, sans-serif }

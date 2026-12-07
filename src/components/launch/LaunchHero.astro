@@ -19,7 +19,7 @@ const daysLeft = Math.max(0, Math.ceil((Date.parse(target) - Date.now()) / 86400
   <Floater svg={flower('#FFF275', '#F25D50', '#021C3F')} x="3%" y="560px" w={70} spd={-220} rot={180} />
   <Floater svg={sparkle('#8FC2FF')} x="50%" y="30px" w={22} spd={-120} rot={60} />
   <div class="wrap hero">
-    <span class="chip" data-r="drop">★ {event.city} · Perú ★</span>
+    <span class="chip" data-r="drop">★ Lite Edition · {event.capacity} cupos ★</span>
     <h1 data-r="pop" style="--d:.08s"><Neon text={'¡Flutter\nConf Perú!'} /></h1>
     <p class="yr" data-r="up" style="--d:.18s">2026</p>
     <div class="hrow">
@@ -38,13 +38,13 @@ const daysLeft = Math.max(0, Math.ceil((Date.parse(target) - Date.now()) / 86400
       <p class="cd-f"><span>{event.dateLong.replace(' de 2026', '')}</span><span>Abrimos a las {event.start.replace(/^0/, '')}</span><span>{event.venue.split(',')[0]}, piso 16</span></p>
       <p class="cd-w" aria-hidden="true" data-weeks></p>
     </div>
-    <p class="lead" data-r="up">Un día entero de Flutter y Dart en Lima. Ya tenemos los primeros ponentes. Separa tu entrada y paga con 360Pay. ¡Nos vemos en Bloom Tower!</p>
+    <p class="lead" data-r="up">Una edición lite para {event.capacity} personas: un día entero de Flutter y Dart en Lima, con cinco charlas en un solo escenario. Separa tu entrada y paga con 360Pay. ¡Nos vemos en Bloom Tower!</p>
     <div class="ctas" data-r="up" style="--d:.1s">
       <a class="bt" href="#entradas" data-ev="cta_click" data-ev-label="hero_tickets">Comprar mi entrada</a>
       <a class="bt alt" href="#sede" data-ev="cta_click" data-ev-label="hero_venue">Ver la sede</a>
     </div>
   </div>
-  <Ribbon dir={-1} items={['¡Flutter!', '¡Dart!', '19.12.2026', 'Muy pronto']} />
+  <Ribbon dir={-1} items={['¡Flutter!', '¡Dart!', '19.12.2026', 'Lite Edition']} />
   <Ribbon dir={1} items={['Bloom Tower', event.district, 'Piso 16', event.hashtag]} />
 </section>
 <script>
