@@ -270,6 +270,36 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
 D1 contains attendee personal data. Restrict administrative access and establish the event's retention period.
 Back up the production database and preserve order snapshots when editing the catalog.
 
+## Analytics
+
+The checkout sends a PostHog funnel from the browser (`src/scripts/checkout.ts` lists every event and
+property): `checkout_viewed` → `checkout_started` → `checkout_submitted` → `checkout_code_issued` →
+`checkout_bank_selected` / `checkout_bank_opened` / `checkout_code_copied` → `checkout_paid` →
+`checkout_ticket_email`, plus `checkout_invalid` / `checkout_failed` with a `reason`, `checkout_abandoned`
+(beacon, before a code exists), `checkout_status` (`pending_confirmation`, `voided`), `checkout_resumed`
+and `checkout_availability`. Clicks on `entradas@flutterperu.com` send `contact_email_click` with
+`label` (`checkout`, `ticket`, `footer`).
+
+No name, email, payment code, ticket code or recovery token goes to PostHog. `checkout_paid` fires when
+the buyer's tab sees the order paid (live or after a reload), once per order and tab, so it undercounts
+buyers who pay and never come back.
+
+The Worker closes that gap with a server-side `ticket_paid` event (`worker/analytics.js`), sent once per
+paid order by whichever path sees the payment first: the webhook, the buyer's status check or the cron.
+Properties: `source` (`webhook`, `status_check`, `cron`), `ticket`, `amount`, `currency`, `role`, `sandbox`.
+Its `distinct_id` is a hash of the order id and it creates no person profile, so it is not joined to the
+visitor's browser events: count sales with `ticket_paid`, and use the `checkout_*` funnel for behavior.
+
+- **On/off:** the Worker var `POSTHOG_KEY`, the same public project key as `PUBLIC_POSTHOG_KEY`.
+  `deploy-cloudflare.yml` passes it with `wrangler deploy --var`; staging and PR previews leave it out and
+  send nothing. A manual `npm run deploy:cf` drops it unless you add `--var POSTHOG_KEY:<key>`.
+- **Exactly once:** migration `0006_paid_analytics.sql` adds `paid_tracked_at`. An order is claimed there
+  before the request and released if PostHog fails, so the cron retries it (up to 50 orders per run).
+- **Backfill:** the first cron run after turning it on sends every earlier paid order, timestamped with
+  its `paid_at`.
+
+D1 stays the source of truth for sales.
+
 ## Validation
 
 `npm test` includes real SQLite migrations and queries, with a simulated HTTP provider. It covers prices,

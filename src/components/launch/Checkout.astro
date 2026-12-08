@@ -68,6 +68,7 @@ const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN
           <p class="checkout-small" data-copy-status role="status" aria-live="polite"></p>
           </div>
         </div>
+        <p class="checkout-support checkout-contact">¿Dudas sobre tu entrada o el pago? Escríbenos a <a href={`mailto:${event.contactEmail}`} data-ev="contact_email_click" data-ev-label="checkout">{event.contactEmail}</a>.</p>
       </div>
     </div>
   </div>

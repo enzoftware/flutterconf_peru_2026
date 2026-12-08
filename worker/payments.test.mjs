@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { payments, verifyWebhook, paymentCode } from './payments.js';
 import { deliverPending, ticketCode, qrPNG } from './tickets.js';
+import { trackPending } from './analytics.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -740,4 +741,87 @@ test('entry codes use the unambiguous alphabet and the QR is a valid PNG', async
   assert.equal(ticketCode(new Uint8Array([0, 1, 2, 3, 28, 29, 30, 31])), 'FC26-2345-WXYZ');
   const png = await qrPNG('FC26-2345-WXYZ');
   assert.equal(new DataView(png.buffer).getUint32(16), 29 * 8);
+});
+
+/** Records PostHog batch requests; `fail` makes the next ones answer 503. */
+function posthog(env) {
+  env.POSTHOG_KEY = 'phc_synthetic_project_key';
+  const captured = { events: [], requests: 0, fail: false };
+  const provider = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (url !== 'https://us.i.posthog.com/batch/') return provider(url, init);
+    captured.requests++;
+    if (captured.fail) return new Response('unavailable', { status: 503 });
+    const body = JSON.parse(init.body);
+    assert.equal(body.api_key, env.POSTHOG_KEY);
+    captured.events.push(...body.batch);
+    return Response.json({ status: 1 });
+  };
+  return captured;
+}
+
+test('a paid order sends one anonymous ticket_paid to PostHog, whatever reports it', async (t) => {
+  const { env, coupons } = setup(t);
+  const captured = posthog(env);
+  const token = randomUUID();
+  await create(env, token);
+  const coupon = [...coupons.values()][0];
+  const delivery = paidEvent(coupon);
+  assert.equal((await payments(signed([delivery]), env)).status, 200);
+  assert.equal(captured.events.length, 1);
+  const [event] = captured.events;
+  assert.equal(event.event, 'ticket_paid');
+  assert.equal(event.timestamp, delivery.data.paid_at);
+  assert.match(event.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.match(event.distinct_id, /^order_[0-9a-f]{16}$/);
+  assert.deepEqual(event.properties, {
+    source: 'webhook', ticket: 'entrada', amount: 30, currency: 'PEN', role: buyer.role, sandbox: true,
+    $process_person_profile: false, $lib: 'flutterconf-worker',
+  });
+  const sent = JSON.stringify(captured.events);
+  for (const secret of [token, buyer.name, buyer.email, coupon.payment_coupon_code, coupon.payment_reference]) {
+    assert.equal(sent.includes(secret), false);
+  }
+  // Replays, the buyer's page and the cron never count it twice.
+  assert.equal((await payments(signed([delivery]), env)).status, 200);
+  assert.equal((await payments(signed([paidEvent(coupon)]), env)).status, 200);
+  await status(env, token);
+  await trackPending(env);
+  assert.equal(captured.events.length, 1);
+  assert.equal(captured.requests, 1);
+});
+
+test('a payment found by the buyer\'s status check is tracked without a webhook', async (t) => {
+  const { env, db, coupons } = setup(t);
+  const captured = posthog(env);
+  const token = randomUUID();
+  await create(env, token);
+  const coupon = [...coupons.values()][0];
+  coupon.status = 'paid';
+  coupon.paid_at = new Date().toISOString();
+  db.sqlite.exec('UPDATE payment_orders SET checked_at = 0');
+  const waits = [];
+  await payments(orderRequest(token, null, 'GET'), env, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  assert.deepEqual(captured.events.map((e) => e.properties.source), ['status_check']);
+});
+
+test('a failed PostHog request is retried by the cron, which also backfills older payments', async (t) => {
+  const { env, db, coupons } = setup(t);
+  const token = randomUUID();
+  await create(env, token);
+  await create(env, randomUUID(), { ...buyer, email: 'otra@example.com' });
+  // Paid before tracking existed: no key, no event, nothing claimed.
+  assert.equal((await payments(signed([paidEvent([...coupons.values()][0])]), env)).status, 200);
+  const captured = posthog(env);
+  captured.fail = true;
+  assert.equal((await payments(signed([paidEvent([...coupons.values()][1])]), env)).status, 200, 'PostHog never fails the webhook');
+  assert.equal(captured.requests, 1);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM payment_orders WHERE paid_tracked_at IS NOT NULL').get().n, 0);
+  captured.fail = false;
+  await trackPending(env);
+  assert.equal(captured.events.length, 2);
+  assert.deepEqual(captured.events.map((e) => e.properties.source), ['cron', 'cron']);
+  await trackPending(env);
+  assert.equal(captured.requests, 2, 'nothing left to send');
 });

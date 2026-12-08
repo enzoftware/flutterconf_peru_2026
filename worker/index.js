@@ -1,5 +1,6 @@
 import { payments, HOLD_MINUTES } from './payments.js';
 import { deliverPending } from './tickets.js';
+import { trackPending } from './analytics.js';
 
 /**
  * PostHog reverse proxy for flutterperu.com: /ingest/* → PostHog US cloud.
@@ -43,8 +44,10 @@ export default {
     if (res.ok) ctx.waitUntil(cache.put(request, res.clone()));
     return res;
   },
-  // Cron (`triggers` in wrangler.jsonc): issue and email tickets, and retry payment-code emails, left behind.
+  // Cron (`triggers` in wrangler.jsonc): issue and email tickets, retry payment-code emails, and send the
+  // `ticket_paid` events (worker/analytics.js) left behind.
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(deliverPending(env, HOLD_MINUTES));
+    ctx.waitUntil(trackPending(env).catch((error) => console.error('ticket_paid backfill failed', error?.name ?? 'Error')));
   },
 };
