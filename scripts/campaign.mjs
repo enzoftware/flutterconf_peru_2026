@@ -93,13 +93,15 @@ export function recipients(csv, exclude = new Set()) {
 const run = promisify(execFile);
 
 let gmail;
-/** One SMTP connection to smtp.gmail.com for the whole run, with the app password from .env. */
+/** Gmail SMTP with the app password from .env; timeouts so a stalled connection fails the email instead of hanging. */
 async function sendGmail({ to, subject, html, text, headers }) {
   if (!gmail) {
     const { GMAIL_USER: user, GMAIL_APP_PASSWORD: pass } = process.env;
     if (!user || !pass) throw new Error('--via gmail needs GMAIL_USER and GMAIL_APP_PASSWORD in .env (a Google app password).');
     const { default: nodemailer } = await import('nodemailer');
-    gmail = { user, transport: nodemailer.createTransport({ service: 'gmail', pool: true, maxConnections: 1, auth: { user, pass: pass.replace(/\s/g, '') } }) };
+    gmail = { user, transport: nodemailer.createTransport({
+      service: 'gmail', auth: { user, pass: pass.replace(/\s/g, '') }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+    }) };
   }
   const extra = Object.fromEntries((headers ?? []).map((h) => [h.slice(0, h.indexOf(':')), h.slice(h.indexOf(':') + 1)]));
   await gmail.transport.sendMail({ from: { name: process.env.GMAIL_FROM_NAME || 'Juanjo', address: gmail.user }, to, subject, html, text, headers: extra });
