@@ -241,10 +241,15 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
   the same purchase never send it twice. A failure is retried by status checks and the cron only while the order is
   unpaid and its seat is held (30 minutes). Unpaid status responses add `code_email` (`off`, `sending`, `sent`,
   `failed`) without any customer data, and the page mentions the email once it is sent.
-- **Design.** Both emails use the "Afiche nocturno" style (`worker/emails.js`): navy-deep body, chicha stripes,
-  paper cards with hard red shadows, Bungee/Rubik with Arial fallbacks. The neon Monchila title with Dash is an inline
-  PNG from `public/email/` (rendered by `npm run social`, read through the `ASSETS` binding); without it the title
-  falls back to text. The ticket email adds a Google Calendar link, a «Cómo llegar» link and an `.ics` invite.
+- **Design.** Both emails use the "Afiche nocturno" style (`worker/emails.js`) in a Gmail-safe form. Everything dark
+  (chicha stripes, brand, date, the neon Monchila title and Dash) is one inline PNG header from `public/email/`
+  (rendered by `npm run social`, read through the `ASSETS` binding), because Gmail's dark mode recolors HTML
+  backgrounds and text but never images. The rest is light: white page, cards with an ink outline and a hard red
+  shadow, yellow buttons, all in Arial (Gmail loads no web fonts). Without the PNG the header falls back to HTML.
+  The ticket email adds a Google Calendar link, a «Cómo llegar» link and an `.ics` invite.
+- **Deliverability.** SPF, DKIM (`d=flutterperu.com`) and DMARC pass in Gmail. A new sending domain still lands in
+  spam until it builds reputation: mark test emails as «No es spam», add the domain to Google Postmaster Tools and
+  avoid bulk test sends to many new addresses at once.
 - **Check at the door.** `SELECT customer_name, status FROM payment_orders WHERE ticket_code = 'FC26-…'`.
 
 ### Email setup (once per account)

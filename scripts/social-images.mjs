@@ -8,7 +8,7 @@
  *   og-1200x630    landscape card (Open Graph + X summary_large_image, WhatsApp, LinkedIn, Slack, Discord…)
  *   og-1200x1200   square card (WhatsApp/Telegram small previews, Instagram/LinkedIn posts)
  *   favicon.svg, favicon-32.png, apple-touch-icon.png (180), icon-512.png   Dash with the Peruvian flag
- *   public/email/hero-*.png   1200×420 neon title + Dash for the payment-code and ticket emails (worker/emails.js)
+ *   public/email/hero-*.png   1200×500 night header (stripes, brand, date, neon title, Dash) of the emails (worker/emails.js)
  *
  * Content comes from src/data/event.json. The title uses the same neon Monchila lettering as the landing
  * headings (src/components/Neon.astro); without the local Monchila files it falls back to FlutterChicha, like
@@ -190,13 +190,18 @@ const sq = svg(1200, 1200, `
   ${ribbon(1050, 1200, RIB, -2.5)}
 `);
 
-/* ---------- email heroes: shown at 600 px wide on the navy-deep email body (worker/emails.js) ---------- */
-const hero = (lines) => `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420">
+/* ---------- email heroes: the whole night header of the light emails, shown at 600 px (worker/emails.js) ---------- */
+// Everything dark lives in the image: Gmail's dark mode recolors HTML backgrounds and text, never images.
+const hero = (lines) => `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500">
 <title>${esc(lines.join(' '))}</title><defs><style>${FONTS}</style></defs>
-<rect width="1200" height="420" fill="#021C3F"/>
-${sparkle(820, 70, 20, '#FFF275')}${sparkle(1150, 300, 16, '#1CDAC5')}${sparkle(760, 360, 14, '#F25D50')}
-${neon(lines, 64, 196, 128)}
-${dash(860, 40, 300)}</svg>`;
+<rect width="1200" height="500" rx="28" fill="#021C3F"/>
+<clipPath id="top"><rect width="1200" height="500" rx="28"/></clipPath>
+<g clip-path="url(#top)">${['#FFF275', '#F25D50', '#6200EE', '#1CDAC5'].map((c, i) => `<rect x="${i * 300}" width="300" height="20" fill="${c}"/>`).join('')}</g>
+<text x="64" y="86" font-family="Bungee" font-size="26" letter-spacing="2" fill="#FFF275">FLUTTERCONF PERÚ</text>
+<text x="1136" y="86" font-family="Bungee" font-size="24" fill="#8FC2FF" text-anchor="end">${esc(DATE)}</text>
+${sparkle(800, 150, 20, '#FFF275')}${sparkle(1150, 400, 16, '#1CDAC5')}${sparkle(740, 450, 14, '#F25D50')}
+${neon(lines, 64, 276, 128)}
+${dash(850, 130, 300)}</svg>`;
 
 /* ---------- icons: Dash with the flag on a cyan disc ---------- */
 const icon = (s, disc = true) => `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 320 320">
@@ -222,8 +227,8 @@ try {
   png(icon(512), 512, 512, join(root, 'public/icon-512.png'));
   png(icon(32, false), 32, 32, join(root, 'public/favicon-32.png'));
   mkdirSync(join(root, 'public/email'), { recursive: true });
-  png(hero(['¡Ya casi', 'entras!']), 1200, 420, join(root, 'public/email/hero-codigo.png'));
-  png(hero(['¡Pago', 'confirmado!']), 1200, 420, join(root, 'public/email/hero-entrada.png'));
+  png(hero(['¡Ya casi', 'entras!']), 1200, 500, join(root, 'public/email/hero-codigo.png'));
+  png(hero(['¡Pago', 'confirmado!']), 1200, 500, join(root, 'public/email/hero-entrada.png'));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
