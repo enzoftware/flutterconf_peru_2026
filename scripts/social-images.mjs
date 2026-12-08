@@ -8,7 +8,8 @@
  *   og-1200x630    landscape card (Open Graph + X summary_large_image, WhatsApp, LinkedIn, Slack, Discord…)
  *   og-1200x1200   square card (WhatsApp/Telegram small previews, Instagram/LinkedIn posts)
  *   favicon.svg, favicon-32.png, apple-touch-icon.png (180), icon-512.png   Dash with the Peruvian flag
- *   public/email/hero-*.png   1200×500 night header (stripes, brand, date, neon title, Dash) of the emails (worker/emails.js)
+ *   public/email/hero-*.png   1200×500 night header (stripes, brand, date, neon title, Dash) of the emails (worker/emails.js
+ *                             and the pre-registration campaign, whose hero is hero-lugar.png)
  *
  * Content comes from src/data/event.json. The title uses the same neon Monchila lettering as the landing
  * headings (src/components/Neon.astro); without the local Monchila files it falls back to FlutterChicha, like
@@ -229,6 +230,7 @@ try {
   mkdirSync(join(root, 'public/email'), { recursive: true });
   png(hero(['¡Ya casi', 'entras!']), 1200, 500, join(root, 'public/email/hero-codigo.png'));
   png(hero(['¡Pago', 'confirmado!']), 1200, 500, join(root, 'public/email/hero-entrada.png'));
+  png(hero(['¡Separa tu', 'lugar!']), 1200, 500, join(root, 'public/email/hero-lugar.png'));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
