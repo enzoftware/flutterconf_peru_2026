@@ -56,5 +56,17 @@
     "photo": "./speakers/hansy-schmitt.jpg",
     "talk": "Flutter Internals",
     "abstract": "¿Cómo funciona Flutter? ¿Qué hace que funcione y qué puede hacer que se rompa? ¿Qué sucede realmente detrás de una aplicación Flutter?\n\nEn esta charla exploraremos las entrañas del framework, sus core features, mecanismos internos y decisiones de diseño. Iremos más allá de lo que ofrece su API para descubrir qué ocurre detrás de escena, cómo se conectan sus piezas y qué sucede cuando las cosas no salen como esperamos.\n\nUna mirada diferente a Flutter: entenderlo desde dentro, cuestionar su funcionamiento y descubrir qué hay detrás de la magia."
+  },
+  {
+    "id": "06",
+    "name": "Samuel Mauricio",
+    "role": "Senior Software Engineer",
+    "company": "Globant",
+    "bio": "Senior Software Engineer con más de 7 años de experiencia construyendo software escalable y listo para producción en plataformas móviles, con amplia experiencia en Flutter.",
+    "link": "https://www.linkedin.com/in/samuel-mauricio-laime-b63707174",
+    "photo": "./speakers/samuel-mauricio.jpg",
+    "focus": "50% 30%",
+    "talk": "De desarrollador a arquitecto de agentes: reinventando el desarrollo móvil",
+    "abstract": "Descubre cómo diseñar un ecosistema de agentes de IA capaz de automatizar gran parte del ciclo de desarrollo móvil, desde la planificación y arquitectura hasta la implementación, testing y entrega de software. Una mirada práctica a cómo un harness bien diseñado puede transformar nuestra forma de construir aplicaciones."
   }
 ]
