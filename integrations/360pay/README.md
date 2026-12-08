@@ -3,7 +3,8 @@
 The landing sells one entry per checkout at a single price of **S/30** per person.
 The authoritative catalog is `src/content/tickets.json`, imported into both Astro and the Worker.
 Changing a price only affects new orders; existing orders and provider replays keep their original snapshot.
-This integration does not implement seat inventory, ticket PDFs, check-in, or confirmation emails.
+Issuance stops at the event capacity (see Abuse protection). This integration does not implement ticket PDFs,
+check-in, or confirmation emails.
 
 ## Architecture
 
@@ -126,6 +127,7 @@ migrations; staging gets them when the PR merges. `wrangler versions upload` nev
    STUDIO_WORKSPACE_ID
    STUDIO_PAYMENT_PREFIX
    STUDIO_WEBHOOK_SECRET
+   TURNSTILE_SECRET_KEY
    ```
 
    Wrangler refuses `secret put` while the Worker's latest version is not the deployed one, which happens on
@@ -162,6 +164,28 @@ repository secret needs **Account · D1 · Edit** in addition to the Worker depl
 During a planned signing-secret rotation, optionally configure `STUDIO_WEBHOOK_PREVIOUS_SECRET` until older
 deliveries have been resolved. Remove it immediately if it was compromised.
 
+## Abuse protection
+
+A new order passes these checks in order; retries and polling of an existing order skip them:
+
+1. **Cloudflare Turnstile.** The widget "FlutterConf Perú checkout" (managed mode, `flutterperu.com` and
+   `jjleoncamilo.workers.dev`) loads on the first interaction with the form and stays invisible unless Cloudflare
+   needs a click. Its public site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc` and reaches the page through
+   `/api/payments/catalog`; the Worker verifies each token with `TURNSTILE_SECRET_KEY` before touching D1 or 360Pay,
+   so scripts never spend the quota. A Turnstile outage fails closed (`verification_unavailable`).
+   Production refuses to sell without it; locally, `.dev.vars.example` uses Cloudflare's always-pass test keys.
+2. **Quotas.** 10 new orders per hashed IP per 10 minutes and 60 overall per minute. IP buckets are deleted after an hour.
+3. **Per email.** One address may hold 3 unpaid orders from the last 30 minutes (`email_limit`). Paid entries, for
+   example for friends, do not count.
+4. **Seats.** Paid orders plus unpaid orders from the last 30 minutes may not exceed `event.capacity`
+   (50, `src/data/event.json`; staging overrides it with `PAYMENTS_CAPACITY`). The check is part of the insert, so
+   simultaneous buyers cannot overfill the room. Full with paid orders returns `sold_out`; full with recent unpaid
+   holds returns `seats_held` until they expire. An expired hold stays payable at 360Pay and still confirms if paid,
+   so a late payment can exceed the capacity slightly; annul abandoned coupons in 360studio if that matters.
+   The catalog reports `sold_out` and `seats_available`, and the form says so instead of opening.
+
+At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` blocks floods before they invoke the Worker.
+
 ## Recovery and confirmation
 
 - The browser creates a random UUID recovery token. Only its SHA-256 hash is stored. The token travels in
@@ -172,8 +196,8 @@ deliveries have been resolved. Remove it immediately if it was compromised.
   replays the exact saved provider request without asking for attendee details again. Closing the browser session loses automatic recovery; organizers can find the order
   in D1 by attendee email or its coupon identifiers. The interface never offers to pay a second time after
   an uncertain response.
-- New order issuance is limited to 10 attempts per IP per 10-minute window and 60 overall per minute.
-  IPs are hashed and quota buckets are deleted after an hour; existing-order recovery does not consume this quota.
+- See Abuse protection for Turnstile, quotas, seats and the per-email limit. Existing-order retries and
+  recovery skip all of them.
 - A webhook verifies HMAC-SHA256 over **timestamp + "." + unchanged raw body**, with a five-minute window.
   `PAYMENT_PAID` must be an array, including a single payment. Every element is validated before a single
   atomic D1 batch saves confirmations and the stable `X-360Studio-Event-Id` receipt.

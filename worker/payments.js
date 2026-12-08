@@ -7,6 +7,13 @@ const STATUSES = ['active', 'pending_confirmation', 'paid', 'voided'];
 const encoder = new TextEncoder();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const REF_PREFIX = 'flutterconf2026-';
+const TURNSTILE_VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+// An unpaid order holds a seat for this long. Its coupon stays payable afterwards (360Pay does not expire it),
+// so a late payment still confirms, but the seat no longer blocks new buyers. A bot that hoards seats has to
+// keep passing Turnstile and the quotas to hold them.
+const HOLD_MINUTES = 30;
+// Unpaid orders one email address may hold at once; paid entries for friends are not limited.
+const UNPAID_PER_EMAIL = 3;
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Six easy-to-read characters after the Business prefix; uniqueness is reserved in D1. */
@@ -39,7 +46,25 @@ function configured(env) {
     && /^[0-9a-f]{24}$/i.test(env.STUDIO_WORKSPACE_ID ?? '')
     && /^[A-Z0-9]{1,6}$/.test(env.STUDIO_PAYMENT_PREFIX ?? '')
     && (env.STUDIO_API_KEY ?? '').startsWith(sandbox ? 'pk_test_' : 'pk_live_')
-    && (sandbox || Boolean(env.STUDIO_WEBHOOK_SECRET));
+    // The page needs the public site key whenever the Worker verifies Turnstile, and the other way round.
+    && Boolean(env.TURNSTILE_SITE_KEY) === Boolean(env.TURNSTILE_SECRET_KEY)
+    && (sandbox || (Boolean(env.STUDIO_WEBHOOK_SECRET) && Boolean(env.TURNSTILE_SECRET_KEY)));
+}
+
+/** Event capacity from event.json; PAYMENTS_CAPACITY overrides it where test orders pile up (staging). */
+function capacity(env) {
+  const override = Number(env.PAYMENTS_CAPACITY);
+  return Number.isSafeInteger(override) && override > 0 ? override : event.capacity;
+}
+const holdCutoff = () => new Date(Date.now() - HOLD_MINUTES * 60000).toISOString();
+
+async function seats(env) {
+  const row = await query(env.PAYMENTS_DB, `SELECT
+    COUNT(*) FILTER (WHERE status = 'paid') AS paid,
+    COUNT(*) FILTER (WHERE status NOT IN ('paid', 'voided') AND created_at > ?) AS held
+    FROM payment_orders`, holdCutoff()).first();
+  const total = capacity(env);
+  return { soldOut: row.paid >= total, remaining: Math.max(0, total - row.paid - row.held) };
 }
 
 function catalog() {
@@ -73,7 +98,7 @@ function parse(raw) {
 function validateBuyer(body) {
   if (!body || Array.isArray(body) || typeof body !== 'object') fail('bad_request');
   // No price, currency, coupon ID or paid state can be set by a public caller.
-  if (Object.keys(body).some((k) => !['ticket_id', 'name', 'email', 'role', 'consent', 'website'].includes(k))) fail('bad_request');
+  if (Object.keys(body).some((k) => !['ticket_id', 'name', 'email', 'role', 'consent', 'website', 'turnstile'].includes(k))) fail('bad_request');
   if (body.website) fail('bad_request');
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -104,6 +129,26 @@ async function quota(request, db) {
       ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 RETURNING hits`, `global:${minute}`, minute),
   ]);
   if (result[1].results[0].hits > 10 || result[2].results[0].hits > 60) fail('rate_limited', 429);
+}
+
+/** Cloudflare Turnstile: a browser passed the challenge on this site. Only new orders need it. */
+async function human(request, env, token) {
+  if (!env.TURNSTILE_SECRET_KEY) return;
+  if (typeof token !== 'string' || !token || token.length > 2048) fail('verification', 403);
+  let result;
+  try {
+    const response = await fetch(TURNSTILE_VERIFY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: env.TURNSTILE_SECRET_KEY, response: token,
+        remoteip: request.headers.get('CF-Connecting-IP') ?? undefined,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    result = await response.json();
+  } catch { fail('verification_unavailable', 503); }
+  if (result?.success !== true) fail('verification', 403);
 }
 
 async function studio(env, method, path, body) {
@@ -173,12 +218,22 @@ async function recoverCoupon(order, env) {
 
 async function createOrder(request, env) {
   const id = await orderId(request);
-  const buyer = validateBuyer(parse(await readBody(request)));
+  const body = parse(await readBody(request));
+  const buyer = validateBuyer(body);
   const db = env.PAYMENTS_DB;
   let order = await query(db, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
   if (!order) {
     if (env.PAYMENTS_ENABLED !== 'true') fail('disabled', 503);
+    // Turnstile first: scripts are turned away before they spend the shared quota or touch D1.
+    await human(request, env, body.turnstile);
     await quota(request, db);
+    const cutoff = holdCutoff();
+    const unpaid = await query(db, `SELECT COUNT(*) AS n FROM payment_orders
+      WHERE customer_email = ? AND status NOT IN ('paid', 'voided') AND created_at > ?`, buyer.email, cutoff).first();
+    if (unpaid.n >= UNPAID_PER_EMAIL) fail('email_limit', 429);
+    const available = await seats(env);
+    if (available.soldOut) fail('sold_out', 409);
+    if (!available.remaining) fail('seats_held', 409);
     const now = new Date().toISOString();
     const externalRef = REF_PREFIX + id;
     // Reserve a short, unique code before emission. A collision only changes an unissued candidate;
@@ -191,11 +246,19 @@ async function createOrder(request, env) {
         description: `${event.name} — ${buyer.ticket.name}`,
         expiry_date: `${event.isoDate}T${event.start}:00-05:00`,
       });
+      // The seat check is part of the insert, so simultaneous buyers cannot overfill the room.
       await query(db, `INSERT OR IGNORE INTO payment_orders
         (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, customer_role, consent_at, provider_request, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, externalRef, buyer.ticket.id, buyer.ticket.name,
-      Math.round(buyer.ticket.price * 100), buyer.name, buyer.email, buyer.role, now, providerRequest, now).run();
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM payment_orders
+          WHERE status = 'paid' OR (status != 'voided' AND created_at > ?)) < ?`, id, externalRef, buyer.ticket.id, buyer.ticket.name,
+      Math.round(buyer.ticket.price * 100), buyer.name, buyer.email, buyer.role, now, providerRequest, now, cutoff, capacity(env)).run();
       order = await query(db, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
+      if (!order) {
+        const left = await seats(env);
+        if (left.soldOut) fail('sold_out', 409);
+        if (!left.remaining) fail('seats_held', 409);
+      }
     }
     if (!order) fail('code_unavailable', 503);
   }
@@ -306,7 +369,13 @@ export async function payments(request, env) {
     if (path === '/api/payments/webhook' && request.method === 'POST') return await webhook(request, env);
     if (!['GET', 'POST'].includes(request.method)) fail('method_not_allowed', 405);
     if (path === '/api/payments/catalog' && request.method === 'GET') {
-      return json({ ok: true, enabled: configured(env) && env.PAYMENTS_ENABLED === 'true', sandbox: env.STUDIO_API_BASE_URL === API_BASES[0], tickets: catalog() });
+      const ready = configured(env);
+      const left = ready ? await seats(env) : { soldOut: false, remaining: 0 };
+      return json({
+        ok: true, enabled: ready && env.PAYMENTS_ENABLED === 'true', sandbox: env.STUDIO_API_BASE_URL === API_BASES[0],
+        sold_out: left.soldOut, seats_available: left.remaining > 0,
+        turnstile_site_key: ready ? env.TURNSTILE_SITE_KEY ?? null : null, tickets: catalog(),
+      });
     }
     if (path !== '/api/payments/order') fail('not_found', 404);
     if (!configured(env)) fail('disabled', 503);

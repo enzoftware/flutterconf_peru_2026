@@ -30,7 +30,10 @@
   }],
   "vars": {
     "PAYMENTS_ENABLED": "true",
-    "STUDIO_API_BASE_URL": "https://api.360studio.app/v1"
+    "STUDIO_API_BASE_URL": "https://api.360studio.app/v1",
+    // Public Turnstile site key (widget "FlutterConf Perú checkout": flutterperu.com and jjleoncamilo.workers.dev).
+    // Its secret is the TURNSTILE_SECRET_KEY Worker secret.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGk88bB2kCK6FL9J"
   },
   "observability": { "enabled": true },
   "env": {
@@ -50,7 +53,10 @@
       }],
       "vars": {
         "PAYMENTS_ENABLED": "true",
-        "STUDIO_API_BASE_URL": "https://sandbox.api.360studio.app/v1"
+        "STUDIO_API_BASE_URL": "https://sandbox.api.360studio.app/v1",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGk88bB2kCK6FL9J",
+        // Sandbox test orders accumulate here, so staging does not stop at the real 50 seats.
+        "PAYMENTS_CAPACITY": "1000"
       }
     }
   }

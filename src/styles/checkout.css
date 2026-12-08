@@ -12,6 +12,8 @@
 .ln .checkout-price > span{ font:400 14px/1.4 Bungee, sans-serif }
 .ln .checkout-price strong{ font:400 32px/1.2 Bungee, sans-serif }
 .ln .checkout-price small{ font-size:14px; font-weight:600 }
+/* Turnstile stays empty unless Cloudflare needs the visitor to click (appearance: interaction-only). */
+.ln .checkout-verify:empty{ display:none }
 .ln .checkout-card button:disabled{ opacity:.65; cursor:wait }
 .ln .checkout-card [hidden]{ display:none!important }
 .ln .checkout-card .ferr:not(:empty){ margin-top:16px }

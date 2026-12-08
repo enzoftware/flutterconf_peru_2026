@@ -1,5 +1,12 @@
 import { paymentOptions, selectedPaymentOption, paymentQR } from '../lib/payment-links';
 
+interface Turnstile {
+  render(container: HTMLElement, options: Record<string, unknown>): string;
+  getResponse(widget: string): string | undefined;
+  reset(widget: string): void;
+}
+declare global { interface Window { turnstile?: Turnstile } }
+
 interface Order {
   ticket: string;
   amount: number;
@@ -50,9 +57,41 @@ if (root) {
     provider_unavailable: 'El servicio de pagos no está disponible. Intenta otra vez: conservamos el mismo intento.',
     code_unavailable: 'No pudimos reservar tu código. Intenta otra vez en un momento.',
     not_found: 'No encontramos una orden guardada para este intento.',
+    verification: 'No pudimos verificar que eres una persona. Espera unos segundos y vuelve a intentarlo.',
+    verification_pending: 'Estamos verificando tu navegador. Espera unos segundos y vuelve a intentarlo.',
+    verification_unavailable: 'No pudimos verificar tu navegador. Intenta otra vez en un momento.',
+    email_limit: 'Ya tienes varios códigos pendientes con este correo. Paga uno de ellos o vuelve a intentarlo en 30 minutos.',
+    sold_out: 'Las entradas se agotaron. ¡Gracias por tu interés!',
+    seats_held: 'Todos los cupos están reservados por pagos en curso. Vuelve a intentarlo en unos minutos.',
   };
+  // Cloudflare Turnstile loads on the first interaction with the form, so it never weighs on the page load.
+  let siteKey = '';
+  let widget: string | undefined;
+  let human = '';
+  const verify = () => {
+    if (!siteKey || widget !== undefined || document.querySelector('script[data-turnstile-api]')) return;
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.dataset.turnstileApi = '';
+    script.addEventListener('load', () => {
+      widget = window.turnstile?.render(el('[data-turnstile]'), {
+        sitekey: siteKey, action: 'checkout', appearance: 'interaction-only', size: 'flexible', language: 'es',
+        callback: (value: string) => { human = value; },
+        'expired-callback': () => { human = ''; },
+        'error-callback': () => { human = ''; },
+      });
+    });
+    document.head.append(script);
+  };
+  const resetVerification = () => {
+    human = '';
+    if (widget !== undefined) window.turnstile?.reset(widget);
+  };
+  form.addEventListener('focusin', verify);
+  form.addEventListener('pointerdown', verify);
   const showError = (code: string) => { error.textContent = messages[code] ?? 'No pudimos conectar con el servicio. Intenta otra vez: conservaremos el mismo cobro.'; };
-  const api = async (method: string, body?: Record<string, string | boolean>) => {
+  const api = async (method: string, body?: Record<string, string | boolean | undefined>) => {
     const response = await fetch('/api/payments/order', {
       method, cache: 'no-store',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -202,6 +241,12 @@ if (root) {
       email: String(data.get('email') ?? ''), role: String(data.get('role') ?? ''),
       consent: data.get('consent') === 'on', website: String(data.get('website') ?? ''),
     };
+    // A retry of an issued order needs no new check, but the server decides: always send a fresh token.
+    if (siteKey && !lockedBuyer && !human) {
+      verify();
+      showError('verification_pending');
+      return;
+    }
     if (!token) {
       token = crypto.randomUUID();
       try { sessionStorage.setItem(STORAGE, token); } catch { /* this tab still retains the token in memory */ }
@@ -211,7 +256,7 @@ if (root) {
     fields.disabled = true;
     create.textContent = 'Generando tu código…';
     try {
-      const order = await api('POST', buyer);
+      const order = await api('POST', { ...buyer, turnstile: human || undefined });
       failures = 0;
       lockedBuyer = buyer;
       render(order);
@@ -220,10 +265,16 @@ if (root) {
       const code = (e as Error).message;
       // Field validation runs before any order is saved. For network/provider errors the buyer
       // stays locked so retries cannot accidentally request a second or different charge.
-      if (!['name', 'email', 'role', 'consent', 'ticket', 'bad_request', 'disabled', 'rate_limited', 'order_conflict', 'code_unavailable'].includes(code)) lockedBuyer = buyer;
+      if (!['name', 'email', 'role', 'consent', 'ticket', 'bad_request', 'disabled', 'rate_limited', 'order_conflict', 'code_unavailable',
+        'verification', 'verification_unavailable', 'email_limit', 'sold_out', 'seats_held'].includes(code)) lockedBuyer = buyer;
       else awaitingPayment = false;
+      if (code === 'sold_out') {
+        enabled = false;
+        availability.textContent = messages.sold_out;
+      }
       showError(code);
     } finally {
+      resetVerification();
       busy = false;
       fields.disabled = !enabled;
       if (lockedBuyer) {
@@ -246,8 +297,12 @@ if (root) {
       const response = await fetch('/api/payments/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error('disabled');
-      enabled = data.enabled === true;
-      availability.textContent = enabled ? 'Completa tus datos para generar el código de pago.' : messages.disabled;
+      siteKey = typeof data.turnstile_site_key === 'string' ? data.turnstile_site_key : '';
+      enabled = data.enabled === true && data.sold_out !== true && data.seats_available !== false;
+      availability.textContent = data.enabled !== true ? messages.disabled
+        : data.sold_out === true ? messages.sold_out
+        : data.seats_available === false ? messages.seats_held
+        : 'Completa tus datos para generar el código de pago.';
       fields.disabled = !enabled;
       // Existing orders remain consultable even when issuing new codes has been switched off.
       if (token) await check();
