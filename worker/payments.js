@@ -4,6 +4,7 @@ import { ROLES } from '../src/lib/registration.ts';
 import {
   couponEmailDue, couponEmailState, deliverTicket, emailConfigured, emailState, sendCoupon, sendTicket, ticketStatement, EMAILS_PER_RUN,
 } from './tickets.js';
+import { analyticsConfigured, trackPaid } from './analytics.js';
 
 const API_BASES = ['https://sandbox.api.360studio.app/v1', 'https://api.360studio.app/v1'];
 const STATUSES = ['active', 'pending_confirmation', 'paid', 'voided'];
@@ -304,6 +305,11 @@ async function getOrder(request, env, ctx) {
     }
   }
   if (order.status === 'paid' && (!order.ticket_code || order.email_status !== 'sent')) order = await deliverTicket(env, id);
+  // Payments the webhook hasn't reported yet (or whose event failed) reach PostHog from here.
+  if (analyticsConfigured(env) && order.status === 'paid' && !order.paid_tracked_at) {
+    const tracking = trackPaid(env, [id], 'status_check');
+    if (ctx) ctx.waitUntil(tracking); else await tracking;
+  }
   // A payment-code email that failed is retried while the buyer keeps the page open.
   await emailCoupon(env, ctx, order);
   return json({ ok: true, order: publicOrder(order, env) });
@@ -389,6 +395,11 @@ async function webhook(request, env, ctx) {
   if (emailConfigured(env) && paid.length) {
     const delivery = Promise.all(paid.slice(0, EMAILS_PER_RUN).map((id) => sendTicket(env, id)));
     if (ctx) ctx.waitUntil(delivery); else await delivery;
+  }
+  // Server-side `ticket_paid` (worker/analytics.js): counts buyers who never return to the page.
+  if (analyticsConfigured(env) && paid.length) {
+    const tracking = trackPaid(env, paid, 'webhook');
+    if (ctx) ctx.waitUntil(tracking); else await tracking;
   }
   return json({ ok: true });
 }
