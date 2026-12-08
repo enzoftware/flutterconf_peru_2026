@@ -1,4 +1,5 @@
 import { payments } from './payments.js';
+import { deliverPending } from './tickets.js';
 
 /**
  * PostHog reverse proxy for flutterperu.com: /ingest/* → PostHog US cloud.
@@ -18,7 +19,7 @@ const ASSET_HOST = 'us-assets.i.posthog.com';
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/payments/')) return payments(request, env);
+    if (url.pathname.startsWith('/api/payments/')) return payments(request, env, ctx);
     if (!url.pathname.startsWith(`${PREFIX}/`)) return env.ASSETS.fetch(request);
 
     const path = url.pathname.slice(PREFIX.length) + url.search;
@@ -41,5 +42,9 @@ export default {
     const res = await fetch(upstream, init);
     if (res.ok) ctx.waitUntil(cache.put(request, res.clone()));
     return res;
+  },
+  // Cron (`triggers` in wrangler.jsonc): issue and email tickets that the webhook or the page left behind.
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(deliverPending(env));
   },
 };

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { payments, verifyWebhook, paymentCode } from './payments.js';
+import { deliverPending, ticketCode, qrPNG } from './tickets.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -345,6 +346,7 @@ test('a 60-coupon delivery stays below D1 Free subrequest limits and confirms ev
   assert.equal((await payments(signed([...coupons.values()].map((coupon) => paidEvent(coupon))), env)).status, 200);
   assert.ok(db.calls <= 8, `webhook used ${db.calls} D1 calls`);
   assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM payment_orders WHERE status = 'paid'").get().n, 60);
+  assert.equal(db.sqlite.prepare('SELECT count(DISTINCT ticket_code) AS n FROM payment_orders').get().n, 60, 'every entry gets its code in the same batch');
 });
 
 test('a concurrent conflicting receipt cannot apply a second payload under the same event ID', async (t) => {
@@ -590,4 +592,90 @@ test('one email address can hold only a few unpaid orders at a time', async (t) 
   await create(env, randomUUID(), { ...buyer, email: 'MARIA2@example.com ' });
   db.sqlite.exec(`UPDATE payment_orders SET status = 'paid' WHERE customer_email = '${buyer.email}'`);
   await create(env);
+});
+
+function mailer(fail = false) {
+  const sent = [];
+  return { sent, send: async (message) => {
+    if (fail) throw Object.assign(new Error('synthetic failure'), { code: 'E_DELIVERY_FAILED' });
+    sent.push(message);
+    return { messageId: `msg-${sent.length}` };
+  } };
+}
+async function paidOrder(env, coupons) {
+  const token = randomUUID();
+  const order = await create(env, token);
+  const coupon = [...coupons.values()].find((c) => c.payment_reference === order.payment_reference);
+  const waits = [];
+  assert.equal((await payments(signed([paidEvent(coupon)]), env, { waitUntil: (p) => waits.push(p) })).status, 200);
+  await Promise.all(waits);
+  return token;
+}
+const status = async (env, token) => (await (await payments(orderRequest(token, null, 'GET'), env)).json()).order;
+
+test('a paid order gets one entry code and one ticket email, even with the page closed', async (t) => {
+  const { env, coupons } = setup(t);
+  env.TICKET_EMAIL = mailer();
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const token = randomUUID();
+  const unpaid = await create(env, token);
+  assert.equal(unpaid.ticket_code, undefined);
+  assert.equal(unpaid.attendee, undefined);
+  const coupon = [...coupons.values()][0];
+  const waits = [];
+  assert.equal((await payments(signed([paidEvent(coupon)]), env, { waitUntil: (p) => waits.push(p) })).status, 200);
+  assert.equal(waits.length, 1, 'the webhook answers first and delivers in the background');
+  await Promise.all(waits);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  const order = await status(env, token);
+  assert.match(order.ticket_code, /^FC26-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+  assert.deepEqual(order.attendee, { name: buyer.name, email: buyer.email });
+  assert.equal(order.email, 'sent');
+  const [message] = env.TICKET_EMAIL.sent;
+  assert.deepEqual(message.to, { email: buyer.email, name: buyer.name });
+  assert.equal(message.from.email, 'entradas@flutterperu.com');
+  assert.match(message.subject, /^\[PRUEBA\] .*FC26-/);
+  assert.ok(message.html.includes(order.ticket_code) && message.text.includes(order.ticket_code));
+  assert.ok(message.html.includes('cid:ticket-qr'));
+  assert.deepEqual([...message.attachments[0].content.subarray(0, 4)], [137, 80, 78, 71]);
+  // Later checks, the cron and webhook replays never change the code or email twice.
+  await status(env, token);
+  await deliverPending(env);
+  assert.equal((await status(env, token)).ticket_code, order.ticket_code);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+});
+
+test('a failed ticket email shows on the page and is retried later', async (t) => {
+  const { env, db, coupons } = setup(t);
+  env.TICKET_EMAIL = mailer(true);
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const token = await paidOrder(env, coupons);
+  const order = await status(env, token);
+  assert.equal(order.email, 'failed');
+  assert.ok(order.ticket_code);
+  env.TICKET_EMAIL = mailer();
+  await deliverPending(env);
+  assert.equal(env.TICKET_EMAIL.sent.length, 0, 'retries wait a couple of minutes');
+  db.sqlite.exec('UPDATE payment_orders SET email_attempted_at = 0');
+  await deliverPending(env);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  assert.equal((await status(env, token)).email, 'sent');
+});
+
+test('without email configured the entry is still issued and the page does not promise an email', async (t) => {
+  const { env, db, coupons } = setup(t);
+  const token = await paidOrder(env, coupons);
+  const order = await status(env, token);
+  assert.equal(order.email, 'off');
+  assert.ok(order.ticket_code);
+  // Orders paid before tickets existed get their code from the cron.
+  db.sqlite.exec('UPDATE payment_orders SET ticket_code = NULL');
+  await deliverPending(env);
+  assert.ok(db.sqlite.prepare('SELECT ticket_code FROM payment_orders').get().ticket_code);
+});
+
+test('entry codes use the unambiguous alphabet and the QR is a valid PNG', async () => {
+  assert.equal(ticketCode(new Uint8Array([0, 1, 2, 3, 28, 29, 30, 31])), 'FC26-2345-WXYZ');
+  const png = await qrPNG('FC26-2345-WXYZ');
+  assert.equal(new DataView(png.buffer).getUint32(16), 29 * 8);
 });

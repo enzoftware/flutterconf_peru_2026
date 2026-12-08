@@ -15,6 +15,10 @@ interface Order {
   payment_coupon_code: string | null;
   payment_url: string | null;
   bank_deeplinks?: Record<string, string | null>;
+  // Paid orders only.
+  ticket_code?: string | null;
+  attendee?: { name: string; email: string };
+  email?: 'off' | 'sending' | 'sent' | 'failed';
 }
 
 const root = document.querySelector<HTMLElement>('[data-checkout]');
@@ -106,7 +110,7 @@ if (root) {
   const schedule = () => {
     clearTimeout(timer);
     if (!awaitingPayment || !token || document.hidden || !navigator.onLine) return;
-    if (active && ['paid', 'voided'].includes(active.status)) return;
+    if (active?.status === 'voided' || (active?.status === 'paid' && active.email !== 'sending')) return;
     // Keep waiting automatically; transient outages back off to at most one check per minute.
     timer = setTimeout(() => void check(), 15000 * 2 ** Math.min(failures, 2));
   };
@@ -161,6 +165,28 @@ if (root) {
     try { sessionStorage.setItem(`${STORAGE}-bank`, selectedBankId); } catch { /* the current tab still keeps the selection */ }
     renderBanks(active);
   });
+  const support = el<HTMLAnchorElement>('[data-support]');
+  const supportAddress = support.textContent ?? '';
+  const renderTicket = (order: Order) => {
+    const code = order.ticket_code ?? '';
+    const email = order.attendee?.email ?? '';
+    el('[data-ticket-card]').hidden = !code;
+    text('[data-ticket-code]', code);
+    text('[data-confirm-name]', order.attendee?.name ?? '');
+    text('[data-confirm-email]', email);
+    const qr = el<HTMLImageElement>('[data-ticket-qr]');
+    if (code && qr.dataset.code !== code) {
+      qr.src = paymentQR(code);
+      qr.alt = `QR de tu entrada ${code}`;
+      qr.dataset.code = code;
+    }
+    if (code) support.href = `mailto:${supportAddress}?subject=${encodeURIComponent(`Mi entrada ${code}`)}`;
+    text('[data-email-status]', !code ? 'Estamos generando tu entrada…'
+      : order.email === 'sent' ? `Te enviamos tu entrada por correo a ${email}. Si no la ves, revisa tu carpeta de spam.`
+      : order.email === 'sending' ? `Estamos enviando tu entrada a ${email}…`
+      : order.email === 'failed' ? `No pudimos enviar el correo a ${email}. Tu entrada es válida: guarda esta pantalla y escríbenos para reenviártela.`
+      : 'Guarda esta pantalla o toma una captura: es tu entrada.');
+  };
   const render = (order: Order) => {
     const wasPaid = active?.status === 'paid';
     const hadFocus = result.contains(document.activeElement);
@@ -172,7 +198,8 @@ if (root) {
     availability.hidden = true;
     const paid = order.status === 'paid';
     const voided = order.status === 'voided';
-    awaitingPayment = !paid && !voided;
+    // A paid order keeps checking only while its ticket email is on the way.
+    awaitingPayment = paid ? order.email === 'sending' : !voided;
     root.classList.toggle('is-paid', paid);
     confirmation.hidden = !paid;
     el('[data-payment-pending]').hidden = paid;
@@ -186,6 +213,7 @@ if (root) {
       el<HTMLImageElement>('[data-qr]').removeAttribute('src');
       qrTarget = null;
       text('[data-confirm-ticket]', order.ticket);
+      renderTicket(order);
       text('[data-confirm-amount]', new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', currencyDisplay: 'code' }).format(order.amount));
       if (!wasPaid) {
         if (hadFocus) confirmation.focus({ preventScroll: true });

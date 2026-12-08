@@ -1,6 +1,7 @@
 import tickets from '../src/content/tickets.json' with { type: 'json' };
 import event from '../src/data/event.json' with { type: 'json' };
 import { ROLES } from '../src/lib/registration.ts';
+import { deliverTicket, emailConfigured, emailState, sendTicket, ticketStatement, EMAILS_PER_RUN } from './tickets.js';
 
 const API_BASES = ['https://sandbox.api.360studio.app/v1', 'https://api.360studio.app/v1'];
 const STATUSES = ['active', 'pending_confirmation', 'paid', 'voided'];
@@ -206,6 +207,11 @@ function publicOrder(order, env) {
     payment_coupon_code: order.payment_coupon_code, payment_reference: order.payment_reference,
     payment_url: order.payment_url, bank_deeplinks: JSON.parse(order.bank_deeplinks ?? '{}'),
     paid_at: order.paid_at, sandbox: env.STUDIO_API_BASE_URL === API_BASES[0],
+    // Only a paid order carries the entry and the attendee details it was issued to.
+    ...(order.status === 'paid' && {
+      ticket_code: order.ticket_code, attendee: { name: order.customer_name, email: order.customer_email },
+      email: emailState(order, env),
+    }),
   };
 }
 
@@ -286,6 +292,7 @@ async function getOrder(request, env) {
       order = await saveCoupon(db, order, coupon);
     }
   }
+  if (order.status === 'paid' && (!order.ticket_code || order.email_status !== 'sent')) order = await deliverTicket(env, id);
   return json({ ok: true, order: publicOrder(order, env) });
 }
 
@@ -302,7 +309,7 @@ export async function verifyWebhook(raw, headers, secrets, now = Date.now()) {
   return false;
 }
 
-async function webhook(request, env) {
+async function webhook(request, env, ctx) {
   if (!env.PAYMENTS_DB || !env.STUDIO_WEBHOOK_SECRET) fail('disabled', 503);
   const raw = await readBody(request, 262144);
   if (!await verifyWebhook(raw, request.headers, [env.STUDIO_WEBHOOK_SECRET, env.STUDIO_WEBHOOK_PREVIOUS_SECRET])) fail('invalid_signature', 401);
@@ -338,6 +345,7 @@ async function webhook(request, env) {
   const orders = new Map(found.results.filter((order) => order.coupon_id).map((order) => [order.coupon_id, order]));
   const pendingRefs = new Set(found.results.filter((order) => !order.coupon_id).map((order) => order.external_ref));
   const updates = [];
+  const paid = [];
   for (const { data } of body) {
     const order = orders.get(data.payment_coupon_id);
     if (!order) {
@@ -351,6 +359,9 @@ async function webhook(request, env) {
     updates.push(query(db, `UPDATE payment_orders SET status = 'paid', paid_at = COALESCE(paid_at, ?)
       WHERE id = ? AND status != 'paid' AND EXISTS
       (SELECT 1 FROM payment_webhook_events WHERE event_id = ? AND body_hash = ?)`, data.paid_at, order.id, eventId, digest));
+    // A code collision rolls the whole delivery back and 360studio retries it with fresh codes.
+    updates.push(ticketStatement(db, order.id));
+    paid.push(order.id);
   }
   // D1 batch is one transaction: accept the entire delivery, including every coupon, or retry all of it.
   await db.batch([
@@ -360,13 +371,19 @@ async function webhook(request, env) {
   // A different signed payload may have raced for the same event ID after the first receipt check.
   const receipt = await query(db, 'SELECT body_hash FROM payment_webhook_events WHERE event_id = ?', eventId).first();
   if (receipt?.body_hash !== digest) fail('event_conflict', 409);
+  // The buyer may have closed the page: email the entries after acknowledging 360studio. A failure, or the rest
+  // of a large grouped delivery, is picked up by the buyer's next status check or the cron, never a webhook retry.
+  if (emailConfigured(env) && paid.length) {
+    const delivery = Promise.all(paid.slice(0, EMAILS_PER_RUN).map((id) => sendTicket(env, id)));
+    if (ctx) ctx.waitUntil(delivery); else await delivery;
+  }
   return json({ ok: true });
 }
 
-export async function payments(request, env) {
+export async function payments(request, env, ctx) {
   const path = new URL(request.url).pathname;
   try {
-    if (path === '/api/payments/webhook' && request.method === 'POST') return await webhook(request, env);
+    if (path === '/api/payments/webhook' && request.method === 'POST') return await webhook(request, env, ctx);
     if (!['GET', 'POST'].includes(request.method)) fail('method_not_allowed', 405);
     if (path === '/api/payments/catalog' && request.method === 'GET') {
       const ready = configured(env);
