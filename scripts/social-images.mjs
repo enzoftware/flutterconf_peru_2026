@@ -8,6 +8,7 @@
  *   og-1200x630    landscape card (Open Graph + X summary_large_image, WhatsApp, LinkedIn, Slack, Discord…)
  *   og-1200x1200   square card (WhatsApp/Telegram small previews, Instagram/LinkedIn posts)
  *   favicon.svg, favicon-32.png, apple-touch-icon.png (180), icon-512.png   Dash with the Peruvian flag
+ *   public/email/hero-*.png   1200×420 neon title + Dash for the payment-code and ticket emails (worker/emails.js)
  *
  * Content comes from src/data/event.json. The title uses the same neon Monchila lettering as the landing
  * headings (src/components/Neon.astro); without the local Monchila files it falls back to FlutterChicha, like
@@ -189,6 +190,14 @@ const sq = svg(1200, 1200, `
   ${ribbon(1050, 1200, RIB, -2.5)}
 `);
 
+/* ---------- email heroes: shown at 600 px wide on the navy-deep email body (worker/emails.js) ---------- */
+const hero = (lines) => `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420">
+<title>${esc(lines.join(' '))}</title><defs><style>${FONTS}</style></defs>
+<rect width="1200" height="420" fill="#021C3F"/>
+${sparkle(820, 70, 20, '#FFF275')}${sparkle(1150, 300, 16, '#1CDAC5')}${sparkle(760, 360, 14, '#F25D50')}
+${neon(lines, 64, 196, 128)}
+${dash(860, 40, 300)}</svg>`;
+
 /* ---------- icons: Dash with the flag on a cyan disc ---------- */
 const icon = (s, disc = true) => `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 320 320">
 ${disc ? '<rect width="320" height="320" rx="72" fill="#1CDAC5"/>' : ''}
@@ -212,6 +221,9 @@ try {
   png(icon(180), 180, 180, join(root, 'public/apple-touch-icon.png'));
   png(icon(512), 512, 512, join(root, 'public/icon-512.png'));
   png(icon(32, false), 32, 32, join(root, 'public/favicon-32.png'));
+  mkdirSync(join(root, 'public/email'), { recursive: true });
+  png(hero(['¡Ya casi', 'entras!']), 1200, 420, join(root, 'public/email/hero-codigo.png'));
+  png(hero(['¡Pago', 'confirmado!']), 1200, 420, join(root, 'public/email/hero-entrada.png'));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

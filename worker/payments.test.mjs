@@ -621,28 +621,30 @@ test('a paid order gets one entry code and one ticket email, even with the page 
   const unpaid = await create(env, token);
   assert.equal(unpaid.ticket_code, undefined);
   assert.equal(unpaid.attendee, undefined);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1, 'the payment code went out first');
   const coupon = [...coupons.values()][0];
   const waits = [];
   assert.equal((await payments(signed([paidEvent(coupon)]), env, { waitUntil: (p) => waits.push(p) })).status, 200);
   assert.equal(waits.length, 1, 'the webhook answers first and delivers in the background');
   await Promise.all(waits);
-  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  assert.equal(env.TICKET_EMAIL.sent.length, 2);
   const order = await status(env, token);
   assert.match(order.ticket_code, /^FC26-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
   assert.deepEqual(order.attendee, { name: buyer.name, email: buyer.email });
   assert.equal(order.email, 'sent');
-  const [message] = env.TICKET_EMAIL.sent;
+  const message = env.TICKET_EMAIL.sent[1];
   assert.deepEqual(message.to, { email: buyer.email, name: buyer.name });
   assert.equal(message.from.email, 'entradas@flutterperu.com');
   assert.match(message.subject, /^\[PRUEBA\] .*FC26-/);
   assert.ok(message.html.includes(order.ticket_code) && message.text.includes(order.ticket_code));
   assert.ok(message.html.includes('cid:ticket-qr'));
   assert.deepEqual([...message.attachments[0].content.subarray(0, 4)], [137, 80, 78, 71]);
+  assert.match(message.attachments.at(-1).content, /DTSTART;TZID=America\/Lima:20261219T090000/);
   // Later checks, the cron and webhook replays never change the code or email twice.
   await status(env, token);
   await deliverPending(env);
   assert.equal((await status(env, token)).ticket_code, order.ticket_code);
-  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  assert.equal(env.TICKET_EMAIL.sent.length, 2);
 });
 
 test('a failed ticket email shows on the page and is retried later', async (t) => {
@@ -658,7 +660,7 @@ test('a failed ticket email shows on the page and is retried later', async (t) =
   assert.equal(env.TICKET_EMAIL.sent.length, 0, 'retries wait a couple of minutes');
   db.sqlite.exec('UPDATE payment_orders SET email_attempted_at = 0');
   await deliverPending(env);
-  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  assert.deepEqual(env.TICKET_EMAIL.sent.map((m) => m.subject.includes('Tu entrada')), [true], 'a paid order is never sent its payment code');
   assert.equal((await status(env, token)).email, 'sent');
 });
 
@@ -672,6 +674,66 @@ test('without email configured the entry is still issued and the page does not p
   db.sqlite.exec('UPDATE payment_orders SET ticket_code = NULL');
   await deliverPending(env);
   assert.ok(db.sqlite.prepare('SELECT ticket_code FROM payment_orders').get().ticket_code);
+});
+
+test('a new order emails its payment code once, after answering the buyer', async (t) => {
+  const { env, db } = setup(t);
+  env.TICKET_EMAIL = mailer();
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const token = randomUUID();
+  const waits = [];
+  const response = await payments(orderRequest(token), env, { waitUntil: (p) => waits.push(p) });
+  const { order } = await response.json();
+  assert.equal(waits.length, 1, 'the email does not delay the payment code on the page');
+  assert.equal(order.code_email, 'sending');
+  await Promise.all(waits);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  const [message] = env.TICKET_EMAIL.sent;
+  assert.deepEqual(message.to, { email: buyer.email, name: buyer.name });
+  assert.equal(message.subject, `[PRUEBA] Tu código de pago para FlutterConf Perú 2026: ${order.payment_coupon_code}`);
+  for (const part of [message.html, message.text]) {
+    assert.ok(part.includes(order.payment_coupon_code) && part.includes('S/'));
+    assert.ok(part.includes(order.payment_url));
+  }
+  assert.ok(message.html.includes('¡Ya casi entras!'), 'without the hero PNG the title falls back to text');
+  assert.equal((await status(env, token)).code_email, 'sent');
+  // Replays of the same purchase, status checks and the cron do not send it again.
+  await create(env, token);
+  await deliverPending(env, 30);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  assert.equal(JSON.stringify(order).includes(buyer.email), false, 'unpaid responses still carry no customer data');
+  assert.equal(db.sqlite.prepare('SELECT coupon_email_status FROM payment_orders').get().coupon_email_status, 'sent');
+});
+
+test('a failed payment-code email is retried only while the seat is held and the order unpaid', async (t) => {
+  const { env, db } = setup(t);
+  env.TICKET_EMAIL = mailer(true);
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const token = randomUUID();
+  assert.equal((await create(env, token)).code_email, 'sending');
+  assert.equal((await status(env, token)).code_email, 'failed');
+  env.TICKET_EMAIL = mailer();
+  await deliverPending(env, 30);
+  assert.equal(env.TICKET_EMAIL.sent.length, 0, 'retries wait a couple of minutes');
+  db.sqlite.exec('UPDATE payment_orders SET coupon_email_attempted_at = 0');
+  await deliverPending(env, 30);
+  assert.equal(env.TICKET_EMAIL.sent.length, 1);
+  // Once the hold is over, a failed code email stays failed: the seat is no longer reserved.
+  const late = randomUUID();
+  env.TICKET_EMAIL = mailer(true);
+  await create(env, late, { ...buyer, email: 'tarde@example.com' });
+  env.TICKET_EMAIL = mailer();
+  db.sqlite.exec(`UPDATE payment_orders SET coupon_email_attempted_at = 0, created_at = '2026-01-01T00:00:00.000Z'
+    WHERE customer_email = 'tarde@example.com'`);
+  await deliverPending(env, 30);
+  await status(env, late);
+  assert.equal(env.TICKET_EMAIL.sent.length, 0);
+});
+
+test('without email configured no payment code is emailed', async (t) => {
+  const { env } = setup(t);
+  const order = await create(env);
+  assert.equal(order.code_email, 'off');
 });
 
 test('entry codes use the unambiguous alphabet and the QR is a valid PNG', async () => {

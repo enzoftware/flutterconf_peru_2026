@@ -1,4 +1,4 @@
-import { payments } from './payments.js';
+import { payments, HOLD_MINUTES } from './payments.js';
 import { deliverPending } from './tickets.js';
 
 /**
@@ -43,8 +43,8 @@ export default {
     if (res.ok) ctx.waitUntil(cache.put(request, res.clone()));
     return res;
   },
-  // Cron (`triggers` in wrangler.jsonc): issue and email tickets that the webhook or the page left behind.
+  // Cron (`triggers` in wrangler.jsonc): issue and email tickets, and retry payment-code emails, left behind.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(deliverPending(env));
+    ctx.waitUntil(deliverPending(env, HOLD_MINUTES));
   },
 };

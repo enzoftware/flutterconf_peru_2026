@@ -15,6 +15,8 @@ interface Order {
   payment_coupon_code: string | null;
   payment_url: string | null;
   bank_deeplinks?: Record<string, string | null>;
+  // Unpaid orders with a code: whether the code was also emailed.
+  code_email?: 'off' | 'sending' | 'sent' | 'failed';
   // Paid orders only.
   ticket_code?: string | null;
   attendee?: { name: string; email: string };
@@ -233,7 +235,8 @@ if (root) {
     el('[data-payment-guide]').hidden = voided || order.status === 'creating';
     el('[data-copy]').hidden = voided || !order.payment_coupon_code;
     text('[data-payment-help]', voided ? 'Este código ya no está disponible para pagar.'
-      : 'Tu entrada se confirmará aquí automáticamente cuando recibamos el pago.');
+      : `Tu entrada se confirmará aquí automáticamente cuando recibamos el pago.${order.code_email === 'sent'
+        ? ' También te enviamos este código por correo.' : ''}`);
   };
   async function check() {
     if (busy || !token || document.hidden || !navigator.onLine || Date.now() - lastRefresh < 15000) { schedule(); return; }
