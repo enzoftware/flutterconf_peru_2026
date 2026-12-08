@@ -1,5 +1,5 @@
 import { encode } from 'uqr';
-import event from '../src/data/event.json' with { type: 'json' };
+import { couponEmail, ticketEmail } from './emails.js';
 
 // Entry codes: "FC26-" and eight characters without 0/O/1/I, so staff can type one when a QR does not scan.
 const TICKET_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -77,45 +77,6 @@ export async function qrPNG(text, scale = 8) {
   return png;
 }
 
-const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const money = (minor) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(minor / 100);
-
-export async function ticketEmail(order, env) {
-  const sandbox = env.STUDIO_API_BASE_URL?.includes('sandbox');
-  const rows = [
-    ['Código de entrada', order.ticket_code], ['Nombre', order.customer_name], ['Correo', order.customer_email],
-    ['Entrada', order.ticket_name], ['Total pagado', money(order.amount_minor)],
-    ['Fecha', `${event.dateLong}, ${event.hours}`], ['Lugar', `${event.venue}. ${event.address}, ${event.city}`],
-  ];
-  const help = `¿Algún problema con tu entrada? Responde este correo o escríbenos a ${event.contactEmail}.`;
-  const html = `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#F3F8FF;font-family:Arial,Helvetica,sans-serif;color:#021C3F">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#FFFFFF;border:3px solid #021C3F;border-radius:18px">
-<tr><td style="padding:24px 24px 8px;background:#042B59;border-radius:15px 15px 0 0;color:#FFF275;font-size:22px;font-weight:bold">${escape(event.name)}</td></tr>
-<tr><td style="padding:24px">
-<p style="margin:0 0 12px;font-size:18px;font-weight:bold">¡Hola, ${escape(order.customer_name)}! Tu pago está confirmado.</p>
-<p style="margin:0 0 20px;font-size:15px;line-height:1.5">Esta es tu entrada. Muestra el QR o el código en el ingreso el día del evento.</p>
-<p style="margin:0 0 8px;text-align:center"><img src="cid:ticket-qr" width="232" height="232" alt="QR de tu entrada ${escape(order.ticket_code)}" style="display:inline-block;border:3px solid #021C3F;border-radius:12px"></p>
-<p style="margin:0 0 24px;text-align:center;font-size:26px;font-weight:bold;letter-spacing:2px">${escape(order.ticket_code)}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.5">
-${rows.map(([label, value]) => `<tr><td style="padding:6px 12px 6px 0;color:#0553B1;font-weight:bold;vertical-align:top">${label}</td><td style="padding:6px 0;text-align:right">${escape(value)}</td></tr>`).join('\n')}
-</table>
-<p style="margin:24px 0 0;font-size:14px;line-height:1.5">${escape(help)}</p>
-</td></tr></table></body></html>`;
-  const text = [
-    `¡Hola, ${order.customer_name}! Tu pago está confirmado.`, '',
-    'Esta es tu entrada. Muestra el código en el ingreso el día del evento.', '',
-    ...rows.map(([label, value]) => `${label}: ${value}`), '', help,
-  ].join('\n');
-  return {
-    to: { email: order.customer_email, name: order.customer_name },
-    from: { email: env.TICKET_EMAIL_FROM, name: 'FlutterConf Perú' },
-    replyTo: event.contactEmail,
-    subject: `${sandbox ? '[PRUEBA] ' : ''}Tu entrada para ${event.name} · ${order.ticket_code}`,
-    html, text,
-    attachments: [{ content: await qrPNG(order.ticket_code), filename: `${order.ticket_code}.png`, type: 'image/png', disposition: 'inline', contentId: 'ticket-qr' }],
-  };
-}
-
 export async function sendTicket(env, id) {
   const db = env.PAYMENTS_DB;
   const now = Date.now();
@@ -125,7 +86,7 @@ export async function sendTicket(env, id) {
     AND (email_status IS NULL OR (email_status != 'sent' AND email_attempted_at < ?)) RETURNING *`, now, id, now - EMAIL_RETRY_MS).first();
   if (!order) return;
   try {
-    const result = await env.TICKET_EMAIL.send(await ticketEmail(order, env));
+    const result = await env.TICKET_EMAIL.send(await ticketEmail(order, env, await qrPNG(order.ticket_code)));
     await query(db, `UPDATE payment_orders SET email_status = 'sent', email_message_id = ? WHERE id = ?`, result?.messageId ?? null, id).run();
   } catch (error) {
     // Never log the address or the message: only the Email Service error code.
@@ -141,13 +102,57 @@ export async function deliverTicket(env, id) {
   return query(env.PAYMENTS_DB, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
 }
 
-/** Cron: tickets whose webhook delivery failed, or whose buyer closed the page before the email went out. */
-export async function deliverPending(env) {
+/** What the buyer's page says about the payment-code email: off, sending, sent or failed. */
+export function couponEmailState(order, env) {
+  if (!emailConfigured(env)) return 'off';
+  return order.coupon_email_status === 'sent' || order.coupon_email_status === 'failed' ? order.coupon_email_status : 'sending';
+}
+
+/** Whether an unpaid order still owes its payment-code email: never tried, or a failed/interrupted try is old enough. */
+export const couponEmailDue = (order, env, now = Date.now()) => emailConfigured(env) && order.status === 'active'
+  && Boolean(order.coupon_id) && (order.coupon_email_status == null
+    || (order.coupon_email_status !== 'sent' && order.coupon_email_attempted_at < now - EMAIL_RETRY_MS));
+
+/**
+ * Emails the payment code of an unpaid order once, while its seat is still held (`holdMinutes`). A late retry
+ * would only invite a payment for a seat nobody keeps, and a paid order gets its ticket email instead.
+ */
+export async function sendCoupon(env, id, holdMinutes) {
+  const db = env.PAYMENTS_DB;
+  const now = Date.now();
+  // The same atomic claim as the ticket: order replays, status checks and the cron never send it twice.
+  const order = await query(db, `UPDATE payment_orders SET coupon_email_status = 'sending', coupon_email_attempted_at = ?
+    WHERE id = ? AND status = 'active' AND coupon_id IS NOT NULL AND created_at > ?
+    AND (coupon_email_status IS NULL OR (coupon_email_status != 'sent' AND coupon_email_attempted_at < ?)) RETURNING *`,
+  now, id, new Date(now - holdMinutes * 60000).toISOString(), now - EMAIL_RETRY_MS).first();
+  if (!order) return;
+  try {
+    await env.TICKET_EMAIL.send(await couponEmail(order, env, holdMinutes));
+    await query(db, `UPDATE payment_orders SET coupon_email_status = 'sent' WHERE id = ?`, id).run();
+  } catch (error) {
+    console.error('Payment code email failed', error?.code ?? error?.name ?? 'Error');
+    await query(db, `UPDATE payment_orders SET coupon_email_status = 'failed' WHERE id = ?`, id).run();
+  }
+}
+
+/**
+ * Cron: tickets whose webhook delivery failed, or whose buyer closed the page before the email went out, then
+ * payment-code emails that failed while their seat is still held. Both share the per-run subrequest budget.
+ */
+export async function deliverPending(env, holdMinutes) {
   if (!env.PAYMENTS_DB) return;
+  const now = Date.now();
   const due = await query(env.PAYMENTS_DB, `SELECT id FROM payment_orders WHERE status = 'paid'
     AND (ticket_code IS NULL OR (? AND (email_status IS NULL OR (email_status != 'sent' AND email_attempted_at < ?))))
-    ORDER BY paid_at LIMIT ?`, emailConfigured(env) ? 1 : 0, Date.now() - EMAIL_RETRY_MS, EMAILS_PER_RUN).all();
+    ORDER BY paid_at LIMIT ?`, emailConfigured(env) ? 1 : 0, now - EMAIL_RETRY_MS, EMAILS_PER_RUN).all();
   for (const { id } of due.results) {
     try { await deliverTicket(env, id); } catch (error) { console.error('Ticket delivery failed', error?.name ?? 'Error'); }
   }
+  const left = EMAILS_PER_RUN - due.results.length;
+  if (!emailConfigured(env) || !holdMinutes || left <= 0) return;
+  const codes = await query(env.PAYMENTS_DB, `SELECT id FROM payment_orders WHERE status = 'active' AND coupon_id IS NOT NULL
+    AND created_at > ? AND (coupon_email_status IS NULL OR (coupon_email_status != 'sent' AND coupon_email_attempted_at < ?))
+    ORDER BY created_at LIMIT ?`,
+  new Date(now - holdMinutes * 60000).toISOString(), now - EMAIL_RETRY_MS, left).all();
+  for (const { id } of codes.results) await sendCoupon(env, id, holdMinutes);
 }

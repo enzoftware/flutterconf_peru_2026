@@ -235,6 +235,16 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
   and the cron. A failed send is retried after two minutes by the next status check or the cron (`*/10 * * * *`),
   at most eight per run to stay under the Free plan's 50 subrequests. Logs keep only the Email Service error code.
   Without `TICKET_EMAIL_FROM` emails are off and the page asks the buyer to keep a screenshot.
+- **Payment-code email.** Once the 360Pay coupon exists, the buyer also gets the code by email (`couponEmail` in
+  `worker/emails.js`): the code, the total, a «Pagar ahora» button (`payment_url`) and the steps per bank. It goes out
+  after the response (`waitUntil`) with its own atomic claim (`coupon_email_status`, migration `0005`), so replays of
+  the same purchase never send it twice. A failure is retried by status checks and the cron only while the order is
+  unpaid and its seat is held (30 minutes). Unpaid status responses add `code_email` (`off`, `sending`, `sent`,
+  `failed`) without any customer data, and the page mentions the email once it is sent.
+- **Design.** Both emails use the "Afiche nocturno" style (`worker/emails.js`): navy-deep body, chicha stripes,
+  paper cards with hard red shadows, Bungee/Rubik with Arial fallbacks. The neon Monchila title with Dash is an inline
+  PNG from `public/email/` (rendered by `npm run social`, read through the `ASSETS` binding); without it the title
+  falls back to text. The ticket email adds a Google Calendar link, a «Cómo llegar» link and an `.ics` invite.
 - **Check at the door.** `SELECT customer_name, status FROM payment_orders WHERE ticket_code = 'FC26-…'`.
 
 ### Email setup (once per account)

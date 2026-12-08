@@ -1,7 +1,9 @@
 import tickets from '../src/content/tickets.json' with { type: 'json' };
 import event from '../src/data/event.json' with { type: 'json' };
 import { ROLES } from '../src/lib/registration.ts';
-import { deliverTicket, emailConfigured, emailState, sendTicket, ticketStatement, EMAILS_PER_RUN } from './tickets.js';
+import {
+  couponEmailDue, couponEmailState, deliverTicket, emailConfigured, emailState, sendCoupon, sendTicket, ticketStatement, EMAILS_PER_RUN,
+} from './tickets.js';
 
 const API_BASES = ['https://sandbox.api.360studio.app/v1', 'https://api.360studio.app/v1'];
 const STATUSES = ['active', 'pending_confirmation', 'paid', 'voided'];
@@ -12,7 +14,7 @@ const TURNSTILE_VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/sitever
 // An unpaid order holds a seat for this long. Its coupon stays payable afterwards (360Pay does not expire it),
 // so a late payment still confirms, but the seat no longer blocks new buyers. A bot that hoards seats has to
 // keep passing Turnstile and the quotas to hold them.
-const HOLD_MINUTES = 30;
+export const HOLD_MINUTES = 30;
 // Unpaid orders one email address may hold at once; paid entries for friends are not limited.
 const UNPAID_PER_EMAIL = 3;
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -207,6 +209,7 @@ function publicOrder(order, env) {
     payment_coupon_code: order.payment_coupon_code, payment_reference: order.payment_reference,
     payment_url: order.payment_url, bank_deeplinks: JSON.parse(order.bank_deeplinks ?? '{}'),
     paid_at: order.paid_at, sandbox: env.STUDIO_API_BASE_URL === API_BASES[0],
+    ...(order.status !== 'paid' && order.coupon_id && { code_email: couponEmailState(order, env) }),
     // Only a paid order carries the entry and the attendee details it was issued to.
     ...(order.status === 'paid' && {
       ticket_code: order.ticket_code, attendee: { name: order.customer_name, email: order.customer_email },
@@ -222,7 +225,14 @@ async function recoverCoupon(order, env) {
   return saveCoupon(env.PAYMENTS_DB, order, coupon);
 }
 
-async function createOrder(request, env) {
+/** Email the payment code after the response, or right away where there is no execution context (tests). */
+async function emailCoupon(env, ctx, order) {
+  if (!couponEmailDue(order, env)) return;
+  const delivery = sendCoupon(env, order.id, HOLD_MINUTES);
+  if (ctx) ctx.waitUntil(delivery); else await delivery;
+}
+
+async function createOrder(request, env, ctx) {
   const id = await orderId(request);
   const body = parse(await readBody(request));
   const buyer = validateBuyer(body);
@@ -271,10 +281,11 @@ async function createOrder(request, env) {
   if (order.ticket_id !== buyer.ticket.id || order.customer_name !== buyer.name || order.customer_email !== buyer.email) fail('order_conflict', 409);
   if (order.customer_role !== null && order.customer_role !== buyer.role) fail('order_conflict', 409);
   order = await recoverCoupon(order, env);
+  await emailCoupon(env, ctx, order);
   return json({ ok: true, order: publicOrder(order, env) });
 }
 
-async function getOrder(request, env) {
+async function getOrder(request, env, ctx) {
   const id = await orderId(request);
   const db = env.PAYMENTS_DB;
   let order = await query(db, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
@@ -293,6 +304,8 @@ async function getOrder(request, env) {
     }
   }
   if (order.status === 'paid' && (!order.ticket_code || order.email_status !== 'sent')) order = await deliverTicket(env, id);
+  // A payment-code email that failed is retried while the buyer keeps the page open.
+  await emailCoupon(env, ctx, order);
   return json({ ok: true, order: publicOrder(order, env) });
 }
 
@@ -399,9 +412,9 @@ export async function payments(request, env, ctx) {
     if (request.method === 'POST') {
       if (request.headers.get('Origin') !== new URL(request.url).origin) fail('forbidden', 403);
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail('bad_request');
-      return await createOrder(request, env);
+      return await createOrder(request, env, ctx);
     }
-    return await getOrder(request, env);
+    return await getOrder(request, env, ctx);
   } catch (error) {
     if (error instanceof PaymentError) return json({ ok: false, error: error.code }, error.status);
     // Never echo provider bodies, headers, customer data, or credentials into the public response/log.
