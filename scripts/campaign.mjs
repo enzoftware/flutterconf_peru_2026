@@ -83,14 +83,15 @@ export function recipients(csv, exclude = new Set()) {
 }
 
 const run = promisify(execFile);
-async function send({ to, subject, html, text }) {
+/** `fromName` and `headers` come from the template's render(); the defaults suit a designed bulk email. */
+async function send({ to, subject, html, text, fromName, headers }) {
   const env = { ...process.env };
   if (!env.CLOUDFLARE_API_TOKEN) delete env.CF_API_TOKEN;
-  const sender = `Juanjo de ${event.name.replace(/ \d{4}$/, '')}`;
+  const sender = fromName ?? `Juanjo de ${event.name.replace(/ \d{4}$/, '')}`;
+  const extra = (headers ?? [`List-Unsubscribe:<mailto:${event.contactEmail}?subject=BAJA>`]).flatMap((h) => ['--header', h]);
   const { stdout } = await run('npx', ['wrangler', 'email', 'sending', 'send',
     '--from', event.contactEmail, '--from-name', sender, '--reply-to', event.contactEmail, '--reply-to-name', sender,
-    '--to', to, '--subject', subject, '--html', html, '--text', text,
-    '--header', `List-Unsubscribe:<mailto:${event.contactEmail}?subject=BAJA>`,
+    '--to', to, '--subject', subject, '--html', html, '--text', text, ...extra,
   ], { cwd: root, env, maxBuffer: 1 << 20 });
   if (!/Queued for/.test(stdout)) throw new Error(stdout.trim().split('\n').pop() || 'no confirmation from wrangler');
 }
