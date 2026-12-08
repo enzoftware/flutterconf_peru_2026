@@ -1,4 +1,26 @@
+/**
+ * 360Pay checkout: buyer form → payment code → bank picker → polling until the order is paid.
+ *
+ * PostHog funnel (track() from analytics.ts). No name, email, payment code, ticket code or recovery
+ * token is ever sent: only states, reasons and the bank picked.
+ *  checkout_viewed         the card scrolled into view {via: url|cta|scroll, cta, resumed}
+ *  checkout_availability   the catalog answered {state: open|disabled|sold_out|seats_held|error}
+ *  checkout_started        first input in the form
+ *  checkout_submitted      "Comprar entrada" pressed {role, retry}
+ *  checkout_invalid        the server rejected a field {reason}
+ *  checkout_failed         anything else stopped the order {reason}
+ *  checkout_abandoned      left after starting, before a code was issued (beacon) {last_field, fields_filled, last_error, seconds}
+ *  checkout_code_issued    the payment code is on screen {status, code_email, retry}
+ *  checkout_resumed        a reload brought back an order kept in this tab {status}
+ *  checkout_status         the order moved to pending_confirmation or voided {status, previous}
+ *  checkout_bank_selected  a bank or wallet was picked {bank, mode}
+ *  checkout_bank_opened    "Abrir <banco>" clicked {bank}
+ *  checkout_code_copied    the copy button {result: copied|manual}
+ *  checkout_paid           the order turned paid, once per order in this tab {seen_live, email}
+ *  checkout_ticket_email   the ticket email finished {status: sent|failed}
+ */
 import { paymentOptions, selectedPaymentOption, paymentQR } from '../lib/payment-links';
+import { track } from './analytics';
 
 interface Turnstile {
   render(container: HTMLElement, options: Record<string, unknown>): string;
@@ -70,6 +92,74 @@ if (root) {
     sold_out: 'Las entradas se agotaron. ¡Gracias por tu interés!',
     seats_held: 'Todos los cupos están reservados por pagos en curso. Vuelve a intentarlo en unos minutos.',
   };
+  // Funnel state for PostHog (see the header). Flags kept per tab so a reload doesn't count an order twice.
+  const flag = (key: string) => { try { return sessionStorage.getItem(`${STORAGE}-${key}`) === '1'; } catch { return false; } };
+  const setFlag = (key: string) => { try { sessionStorage.setItem(`${STORAGE}-${key}`, '1'); } catch { /* counted once per page instead */ } };
+  const FIELDS = ['name', 'email', 'role', 'consent'];
+  const FIELD_ERRORS = ['name', 'email', 'role', 'consent', 'ticket'];
+  let started = false;
+  let startedAt = 0;
+  let lastField = '';
+  let lastError = '';
+  let abandoned = false;
+  let paidTracked = flag('paid');
+  let emailTracked = flag('email');
+  let via = /^#(entradas|registro)$/.test(location.hash) ? 'url' : 'scroll';
+  let cta: string | undefined;
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href="#entradas"], a[href="#registro"]');
+    if (a) { via = 'cta'; cta = a.dataset.evLabel; }
+  });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((x) => x.isIntersecting)) return;
+      io.disconnect();
+      track('checkout_viewed', { via, cta, resumed: Boolean(token) });
+    }, { threshold: 0.25 });
+    io.observe(root);
+  }
+  form.addEventListener('input', (e) => {
+    const name = (e.target as HTMLInputElement).name;
+    if (FIELDS.includes(name)) lastField = name;
+    if (!started) { started = true; startedAt = performance.now(); track('checkout_started'); }
+  }, { passive: true });
+  // Leaving after starting, before a code exists. Sent once, by beacon so it survives the page closing.
+  const leave = () => {
+    if (!started || active || busy || abandoned) return;
+    abandoned = true;
+    const data = new FormData(form);
+    track('checkout_abandoned', {
+      last_field: lastField || undefined,
+      fields_filled: FIELDS.filter((f) => String(data.get(f) ?? '').trim()).length,
+      last_error: lastError || undefined,
+      seconds: Math.round((performance.now() - startedAt) / 1000),
+    }, { transport: 'sendBeacon' });
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave(); });
+  window.addEventListener('pagehide', leave);
+  const fail = (code: string) => {
+    lastError = code;
+    track(FIELD_ERRORS.includes(code) ? 'checkout_invalid' : 'checkout_failed', { reason: code });
+  };
+  const trackOrder = (order: Order, previous: Order | null) => {
+    if (order.status === 'paid') {
+      if (!paidTracked) {
+        paidTracked = true;
+        setFlag('paid');
+        track('checkout_paid', { seen_live: Boolean(previous && previous.status !== 'paid'), email: order.email });
+      }
+      if (!emailTracked && (order.email === 'sent' || order.email === 'failed')) {
+        emailTracked = true;
+        setFlag('email');
+        track('checkout_ticket_email', { status: order.email });
+      }
+      return;
+    }
+    if (previous && previous.status !== order.status && (order.status === 'pending_confirmation' || order.status === 'voided')) {
+      track('checkout_status', { status: order.status, previous: previous.status });
+    }
+  };
+
   // Cloudflare Turnstile loads on the first interaction with the form, so it never weighs on the page load.
   let siteKey = '';
   let widget: string | undefined;
@@ -164,8 +254,12 @@ if (root) {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.name !== 'payment_bank' || !active) return;
     selectedBankId = input.value;
+    track('checkout_bank_selected', { bank: selectedBankId, mode: selectedPaymentOption(paymentOptions(active), selectedBankId)?.mode });
     try { sessionStorage.setItem(`${STORAGE}-bank`, selectedBankId); } catch { /* the current tab still keeps the selection */ }
     renderBanks(active);
+  });
+  el<HTMLAnchorElement>('[data-bank-open]').addEventListener('click', () => {
+    if (selectedBankId) track('checkout_bank_opened', { bank: selectedBankId });
   });
   const support = el<HTMLAnchorElement>('[data-support]');
   const supportAddress = support.textContent ?? '';
@@ -246,12 +340,18 @@ if (root) {
       const order = await api('GET');
       failures = 0;
       error.textContent = '';
+      const previous = active;
+      if (!previous && !lockedBuyer) track('checkout_resumed', { status: order.status });
+      trackOrder(order, previous);
       render(order);
     } catch (e) {
       failures++;
       const code = (e as Error).message;
       if (code === 'not_found') awaitingPayment = false;
-      if (!active) showError(code);
+      if (!active) {
+        showError(code);
+        if (failures === 1) fail(code); // polling retries the same error: count it once
+      }
     } finally { busy = false; schedule(); }
   }
   document.addEventListener('visibilitychange', () => {
@@ -267,6 +367,7 @@ if (root) {
     if (busy) return;
     error.textContent = '';
     const data = new FormData(form);
+    const retry = Boolean(lockedBuyer);
     const buyer = lockedBuyer ?? {
       ticket_id: String(data.get('ticket_id') ?? ''), name: String(data.get('name') ?? ''),
       email: String(data.get('email') ?? ''), role: String(data.get('role') ?? ''),
@@ -276,12 +377,14 @@ if (root) {
     if (siteKey && !lockedBuyer && !human) {
       verify();
       showError('verification_pending');
+      fail('verification_pending');
       return;
     }
     if (!token) {
       token = crypto.randomUUID();
       try { sessionStorage.setItem(STORAGE, token); } catch { /* this tab still retains the token in memory */ }
     }
+    track('checkout_submitted', { role: String(buyer.role), retry });
     busy = true;
     awaitingPayment = true;
     fields.disabled = true;
@@ -290,6 +393,8 @@ if (root) {
       const order = await api('POST', { ...buyer, turnstile: human || undefined });
       failures = 0;
       lockedBuyer = buyer;
+      if (order.status !== 'paid') track('checkout_code_issued', { status: order.status, code_email: order.code_email, retry });
+      trackOrder(order, active);
       render(order);
       (order.status === 'paid' ? confirmation : result).focus({ preventScroll: true });
     } catch (e) {
@@ -304,6 +409,7 @@ if (root) {
         availability.textContent = messages.sold_out;
       }
       showError(code);
+      fail(code);
     } finally {
       resetVerification();
       busy = false;
@@ -320,7 +426,11 @@ if (root) {
     try {
       await navigator.clipboard.writeText(active.payment_coupon_code);
       text('[data-copy-status]', 'Código copiado.');
-    } catch { text('[data-copy-status]', 'Selecciona el código y cópialo manualmente.'); }
+      track('checkout_code_copied', { result: 'copied' });
+    } catch {
+      text('[data-copy-status]', 'Selecciona el código y cópialo manualmente.');
+      track('checkout_code_copied', { result: 'manual' });
+    }
   });
 
   void (async () => {
@@ -335,8 +445,12 @@ if (root) {
         : data.seats_available === false ? messages.seats_held
         : 'Completa tus datos para generar el código de pago.';
       fields.disabled = !enabled;
+      track('checkout_availability', { state: data.enabled !== true ? 'disabled' : data.sold_out === true ? 'sold_out' : data.seats_available === false ? 'seats_held' : 'open' });
       // Existing orders remain consultable even when issuing new codes has been switched off.
       if (token) await check();
-    } catch { availability.textContent = messages.disabled; }
+    } catch {
+      availability.textContent = messages.disabled;
+      track('checkout_availability', { state: 'error' });
+    }
   })();
 }

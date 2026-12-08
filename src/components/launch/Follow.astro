@@ -37,7 +37,7 @@ const social = await list('social');
     <footer>
       <span>{event.name} · Hecho por la comunidad</span>
       <nav aria-label="Pie de página">
-        <a href="#sede">La sede</a><a href="#fecha">La fecha</a><a href="#entradas">Entradas</a>
+        <a href="#sede">La sede</a><a href="#fecha">La fecha</a><a href="#entradas">Entradas</a><a href={`mailto:${event.contactEmail}`} data-ev="contact_email_click" data-ev-label="footer">{event.contactEmail}</a>
         {PUBLIC_POSTHOG_KEY && <button type="button" class="ck-open" data-cookie-settings>Cookies</button>}
       </nav>
     </footer>

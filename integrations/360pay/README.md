@@ -270,6 +270,20 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
 D1 contains attendee personal data. Restrict administrative access and establish the event's retention period.
 Back up the production database and preserve order snapshots when editing the catalog.
 
+## Analytics
+
+The checkout sends a PostHog funnel from the browser (`src/scripts/checkout.ts` lists every event and
+property): `checkout_viewed` → `checkout_started` → `checkout_submitted` → `checkout_code_issued` →
+`checkout_bank_selected` / `checkout_bank_opened` / `checkout_code_copied` → `checkout_paid` →
+`checkout_ticket_email`, plus `checkout_invalid` / `checkout_failed` with a `reason`, `checkout_abandoned`
+(beacon, before a code exists), `checkout_status` (`pending_confirmation`, `voided`), `checkout_resumed`
+and `checkout_availability`. Clicks on `entradas@flutterperu.com` send `contact_email_click` with
+`label` (`checkout`, `ticket`, `footer`).
+
+No name, email, payment code, ticket code or recovery token goes to PostHog. `checkout_paid` fires when
+the buyer's tab sees the order paid (live or after a reload), once per order and tab, so it undercounts
+buyers who pay and never come back: D1 stays the source of truth for sales.
+
 ## Validation
 
 `npm test` includes real SQLite migrations and queries, with a simulated HTTP provider. It covers prices,

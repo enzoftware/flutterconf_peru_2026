@@ -35,5 +35,5 @@ const message = messages.find(({ id }) => id === 'paid')!.data;
     </dl>
   </div>
   <p class="checkout-email" data-email-status role="status" aria-live="polite"></p>
-  <p class="checkout-support">¿Algún problema con tu entrada? Escríbenos a <a data-support href={`mailto:${event.contactEmail}`}>{event.contactEmail}</a>.</p>
+  <p class="checkout-support">¿Algún problema con tu entrada? Escríbenos a <a data-support data-ev="contact_email_click" data-ev-label="ticket" href={`mailto:${event.contactEmail}`}>{event.contactEmail}</a>.</p>
 </section>
