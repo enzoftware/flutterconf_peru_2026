@@ -15,6 +15,7 @@
     "build:cf": "SITE_URL=https://flutterperu.com BASE_PATH=/ PUBLIC_POSTHOG_HOST=https://flutterperu.com/ingest npm run build",
     "preview:cf": "wrangler dev",
     "deploy:cf": "npm run build:cf && wrangler deploy --env=\"\"",
+    "campaign": "node scripts/campaign.mjs",
     "build:staging": "SITE_URL=${SITE_URL:-https://staging.flutterperu.com} BASE_PATH=/ npm run build && node scripts/noindex.mjs",
     "preview:staging": "wrangler dev --env staging",
     "deploy:staging": "npm run build:staging && wrangler deploy --env staging",
@@ -22,7 +23,7 @@
     "deck:pdf": "node scripts/deck-pdf.mjs",
     "social": "node scripts/social-images.mjs",
     "evidence": "node scripts/evidence.mjs",
-    "test": "node --test src/lib/registration.test.ts src/lib/payment-links.test.ts integrations/google-sheets/Code.test.mjs worker/payments.test.mjs",
+    "test": "node --test src/lib/registration.test.ts src/lib/payment-links.test.ts integrations/google-sheets/Code.test.mjs worker/payments.test.mjs worker/campaign.test.mjs",
     "check:keys": "node scripts/check-keys.mjs"
   },
   "dependencies": {
