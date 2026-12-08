@@ -10,11 +10,17 @@
  *   --base <url>        Host of the images and the open pixel (default https://flutterperu.com; a PR preview for tests)
  *   --exclude <file>    Addresses to skip, one per line (people who answered BAJA)
  *   --limit <n>         Send to the first n pending recipients only
- *   --delay <ms>        Pause between emails (default 1000)
+ *   --delay <ms>        Pause between emails (default 1000; 8000 with --via gmail)
+ *   --via gmail         Send from your own Gmail over SMTP instead of Cloudflare (see below)
  *
  * Every send is logged in exports/campaign/<campaign>/sent.csv (git-ignored: it holds emails), and a later run skips
  * whoever already got it, so an interrupted run resumes. Only rows that accepted emails, with a valid, non-disposable
  * address, are sent, once per address (googlemail/dots/+tags count as the same person, like the sign-up form).
+ *
+ * --via gmail sends each email from GMAIL_USER with a Google app password (GMAIL_APP_PASSWORD; needs 2-step
+ * verification), both read from .env and never committed. It reads like a person-to-person email, which gives it a
+ * better chance at Gmail's Primary tab, but Gmail caps a personal account at about 500 recipients a day, so a run
+ * stops at 400; run it again the next day to continue. Replies go to that Gmail address.
  *
  * Auth: wrangler's own login (`npx wrangler login`). A CF_API_TOKEN in the shell (the deprecated name) takes
  * precedence and may lack Email Sending, so it is dropped unless CLOUDFLARE_API_TOKEN is set.
@@ -30,6 +36,8 @@ import { emailKey, isDisposable } from '../src/lib/registration.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const event = JSON.parse(readFileSync(join(root, 'src/data/event.json'), 'utf8'));
+// Gmail allows a personal account about 500 recipients a day; leave room for the person's own email.
+const GMAIL_PER_RUN = 400;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** RFC 4180 CSV: quoted fields, doubled quotes, commas and newlines inside quotes. */
@@ -83,6 +91,19 @@ export function recipients(csv, exclude = new Set()) {
 }
 
 const run = promisify(execFile);
+
+let gmail;
+/** One SMTP connection to smtp.gmail.com for the whole run, with the app password from .env. */
+async function sendGmail({ to, subject, html, text, headers }) {
+  if (!gmail) {
+    const { GMAIL_USER: user, GMAIL_APP_PASSWORD: pass } = process.env;
+    if (!user || !pass) throw new Error('--via gmail needs GMAIL_USER and GMAIL_APP_PASSWORD in .env (a Google app password).');
+    const { default: nodemailer } = await import('nodemailer');
+    gmail = { user, transport: nodemailer.createTransport({ service: 'gmail', pool: true, maxConnections: 1, auth: { user, pass: pass.replace(/\s/g, '') } }) };
+  }
+  const extra = Object.fromEntries((headers ?? []).map((h) => [h.slice(0, h.indexOf(':')), h.slice(h.indexOf(':') + 1)]));
+  await gmail.transport.sendMail({ from: { name: process.env.GMAIL_FROM_NAME || 'Juanjo', address: gmail.user }, to, subject, html, text, headers: extra });
+}
 /** `fromName` and `headers` come from the template's render(); the defaults suit a designed bulk email. */
 async function send({ to, subject, html, text, fromName, headers }) {
   const env = { ...process.env };
@@ -102,12 +123,17 @@ async function main() {
     options: {
       list: { type: 'string' }, send: { type: 'boolean' }, test: { type: 'string', multiple: true },
       name: { type: 'string', default: 'Juanjo' }, base: { type: 'string', default: 'https://flutterperu.com' },
-      exclude: { type: 'string' }, limit: { type: 'string' }, delay: { type: 'string', default: '1000' },
+      exclude: { type: 'string' }, limit: { type: 'string' }, delay: { type: 'string' }, via: { type: 'string', default: 'cloudflare' },
     },
   });
   if (!campaign || !/^[a-z0-9-]+$/.test(campaign) || !existsSync(join(root, `scripts/campaigns/${campaign}.mjs`))) {
     throw new Error('Usage: npm run campaign -- <campaign> --list sheet.csv [--send] | --test you@example.com (campaigns live in scripts/campaigns/)');
   }
+  if (!['cloudflare', 'gmail'].includes(values.via)) throw new Error('--via is cloudflare (default) or gmail.');
+  const viaGmail = values.via === 'gmail';
+  if (viaGmail) { try { process.loadEnvFile(join(root, '.env')); } catch { /* the variables may come from the shell */ } }
+  const deliver = viaGmail ? sendGmail : send;
+  const delay = Number(values.delay ?? (viaGmail ? 8000 : 1000));
   const template = await import(`./campaigns/${campaign}.mjs`);
   const base = values.base.replace(/\/$/, '');
   const out = join(root, 'exports/campaign', campaign);
@@ -116,7 +142,7 @@ async function main() {
   if (values.test?.length) {
     for (const to of values.test) {
       const email = template.render({ name: values.name, r: recipientId(campaign, to) }, base);
-      await send({ to, ...email, subject: `[PRUEBA] ${email.subject}` });
+      await deliver({ to, ...email, subject: `[PRUEBA] ${email.subject}` });
       console.log(`test sent to ${to}`);
     }
     return;
@@ -126,7 +152,7 @@ async function main() {
   const { list, skipped } = recipients(readFileSync(values.list, 'utf8'), exclude);
   const log = join(out, 'sent.csv');
   const done = new Set(existsSync(log) ? parseCsv(readFileSync(log, 'utf8')).filter((r) => r[1] === 'ok').map((r) => r[0]) : []);
-  const pending = list.filter((p) => !done.has(p.key)).slice(0, values.limit ? Number(values.limit) : undefined);
+  const pending = list.filter((p) => !done.has(p.key)).slice(0, values.limit ? Number(values.limit) : viaGmail ? GMAIL_PER_RUN : undefined);
   console.log(`${list.length} recipients (${done.size} already sent, ${pending.length} to send now); skipped: ${JSON.stringify(skipped)}`);
 
   if (!values.send) {
@@ -144,18 +170,19 @@ async function main() {
   for (const [i, person] of pending.entries()) {
     const email = template.render({ name: person.name, r: recipientId(campaign, person.email) }, base);
     try {
-      await send({ to: person.email, ...email });
+      await deliver({ to: person.email, ...email });
       appendFileSync(log, `${person.key},ok,${new Date().toISOString()},\n`);
       ok++;
     } catch (error) {
-      const detail = String(error?.stderr || error?.message || error).replace(/\s+/g, ' ').replace(/"/g, "'").slice(0, 200);
+      const detail = String(error?.stderr || error?.response || error?.message || error).replace(/\s+/g, ' ').replace(/"/g, "'").slice(0, 200);
       appendFileSync(log, `${person.key},error,${new Date().toISOString()},"${detail}"\n`);
       failed++;
       console.error(`failed: ${person.email}: ${detail}`);
     }
     console.log(`${i + 1}/${pending.length}`);
-    if (i < pending.length - 1) await new Promise((resolve) => setTimeout(resolve, Number(values.delay)));
+    if (i < pending.length - 1) await new Promise((resolve) => setTimeout(resolve, delay));
   }
+  gmail?.transport.close();
   console.log(`Done: ${ok} sent, ${failed} failed. Log: ${log}`);
 }
 
