@@ -35,7 +35,7 @@
   },
   {
     "id": "04",
-    "time": "10:35",
+    "time": "10:30",
     "items": [
       {
         "title": "Flutter Internals",
@@ -47,7 +47,7 @@
   },
   {
     "id": "05",
-    "time": "11:30",
+    "time": "11:15",
     "items": [
       {
         "title": "Adiós platform channels: interop nativo directo con FFIgen y JNIgen",
@@ -59,7 +59,7 @@
   },
   {
     "id": "06",
-    "time": "12:15",
+    "time": "12:00",
     "items": [
       {
         "title": "Coffee break y networking con dinámica",
@@ -70,7 +70,19 @@
   },
   {
     "id": "07",
-    "time": "13:05",
+    "time": "12:40",
+    "items": [
+      {
+        "title": "De desarrollador a arquitecto de agentes: reinventando el desarrollo móvil",
+        "meta": "Charla · Samuel Mauricio",
+        "speaker": "Samuel Mauricio"
+      }
+    ],
+    "plenary": true
+  },
+  {
+    "id": "08",
+    "time": "13:25",
     "items": [
       {
         "title": "Cómo crear una interfaz de voz con Flutter y Gemini Live API",
@@ -81,8 +93,8 @@
     "plenary": true
   },
   {
-    "id": "08",
-    "time": "14:00",
+    "id": "09",
+    "time": "14:10",
     "items": [
       {
         "title": "Wingardium Flutterosa: conjurando aplicaciones móviles con IA",
@@ -93,8 +105,8 @@
     "plenary": true
   },
   {
-    "id": "09",
-    "time": "14:45",
+    "id": "10",
+    "time": "14:50",
     "items": [
       {
         "title": "Cierre y foto grupal con Dash",
