@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import Dash from '../Dash.astro';
 import Neon from '../Neon.astro';
 import { sparkle } from '../../lib/art';
+import event from '../../data/event.json';
 
 const messages = await getCollection('paymentConfirmation');
 const message = messages.find(({ id }) => id === 'paid')!.data;
@@ -19,8 +20,20 @@ const message = messages.find(({ id }) => id === 'paid')!.data;
     <p class="checkout-confirm-body">{message.message}</p>
     <p class="checkout-confirm-note">{message.note}</p>
   </div>
-  <dl class="checkout-confirm-summary">
-    <div><dt>Entrada</dt><dd data-confirm-ticket></dd></div>
-    <div><dt>Total pagado</dt><dd data-confirm-amount></dd></div>
-  </dl>
+  <div class="checkout-ticket" data-ticket-card>
+    <p class="checkout-ticket-kicker">Tu entrada</p>
+    <img class="checkout-ticket-qr" data-ticket-qr width="232" height="232" alt="" />
+    <p class="checkout-ticket-code" data-ticket-code></p>
+    <p class="checkout-ticket-hint">Muestra este QR o el código en el ingreso.</p>
+    <dl class="checkout-confirm-summary">
+      <div><dt>Nombre</dt><dd data-confirm-name></dd></div>
+      <div><dt>Correo</dt><dd data-confirm-email></dd></div>
+      <div><dt>Entrada</dt><dd data-confirm-ticket></dd></div>
+      <div><dt>Total pagado</dt><dd data-confirm-amount></dd></div>
+      <div><dt>Fecha</dt><dd>{event.dateLong}, {event.hours}</dd></div>
+      <div><dt>Lugar</dt><dd>{event.venue}<br />{event.address}</dd></div>
+    </dl>
+  </div>
+  <p class="checkout-email" data-email-status role="status" aria-live="polite"></p>
+  <p class="checkout-support">¿Algún problema con tu entrada? Escríbenos a <a data-support href={`mailto:${event.contactEmail}`}>{event.contactEmail}</a>.</p>
 </section>

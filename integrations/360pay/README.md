@@ -3,8 +3,8 @@
 The landing sells one entry per checkout at a single price of **S/30** per person.
 The authoritative catalog is `src/content/tickets.json`, imported into both Astro and the Worker.
 Changing a price only affects new orders; existing orders and provider replays keep their original snapshot.
-Issuance stops at the event capacity (see Abuse protection). This integration does not implement ticket PDFs,
-check-in, or confirmation emails.
+Issuance stops at the event capacity (see Abuse protection). A paid order gets an entry code with a QR, shown on
+the page and emailed to the buyer (see Tickets and email). There is no check-in app yet: staff look codes up in D1.
 
 ## Architecture
 
@@ -219,6 +219,38 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
   text and active bank URL are cleared. `pending_confirmation` continues to show the pending payment view.
   The confirmation uses the same customer-facing wording in every environment. Reduced-motion preferences
   disable the celebration.
+
+## Tickets and email
+
+- **Entry code.** When an order becomes paid, it gets a `ticket_code` such as `FC26-7KQM-X3RD` (40 random bits, no
+  0/O/1/I, unique index). The webhook sets it in the same D1 batch that marks the order paid; a status check or the
+  cron sets it for orders paid by polling or before this feature. It never changes. The QR encodes only the code.
+- **On the page.** A paid status response adds `ticket_code`, `attendee` (name and email) and `email`
+  (`off`, `sending`, `sent` or `failed`). Unpaid responses still carry no customer data. The confirmation shows the QR,
+  the code, the attendee's details and where the email went. While the email is `sending` the page keeps checking.
+  A `mailto:` link to `contactEmail` (`src/data/event.json`, `entradas@flutterperu.com`) carries the code in its subject.
+- **Email.** `worker/tickets.js` sends one email per ticket through Cloudflare Email Sending (`send_email` binding
+  `TICKET_EMAIL`, sender `TICKET_EMAIL_FROM`), with the QR as an inline PNG, the code and the event details. Sandbox
+  emails start with `[PRUEBA]`. An atomic claim in D1 (`email_status`) prevents duplicates between the webhook, the page
+  and the cron. A failed send is retried after two minutes by the next status check or the cron (`*/10 * * * *`),
+  at most eight per run to stay under the Free plan's 50 subrequests. Logs keep only the Email Service error code.
+  Without `TICKET_EMAIL_FROM` emails are off and the page asks the buyer to keep a screenshot.
+- **Check at the door.** `SELECT customer_name, status FROM payment_orders WHERE ticket_code = 'FC26-…'`.
+
+### Email setup (once per account)
+
+1. **Sending.** Onboard the domain: `npx wrangler email sending enable flutterperu.com`, then add the DNS records that
+   `npx wrangler email sending dns get flutterperu.com` lists (Cloudflare adds them when the zone is in the same account).
+   Sending to any address needs the **Workers Paid** plan; on Free, only verified destination addresses receive mail.
+2. **Inbox for `entradas@flutterperu.com`.** Cloudflare has no mailbox, but Email Routing forwards to one:
+   ```sh
+   npx wrangler email routing enable flutterperu.com
+   npx wrangler email routing addresses create <organizer inbox>   # confirm the verification email
+   npx wrangler email routing rules create flutterperu.com --name entradas --match-type literal \
+     --match-field to --match-value entradas@flutterperu.com --action-type forward --action-value <organizer inbox>
+   ```
+   Buyers who reply to the ticket email reach the same inbox (`replyTo`).
+3. Locally, `wrangler dev` simulates the binding and writes each email (HTML, text, QR) under `.wrangler/tmp/email/`.
 
 D1 contains attendee personal data. Restrict administrative access and establish the event's retention period.
 Back up the production database and preserve order snapshots when editing the catalog.
