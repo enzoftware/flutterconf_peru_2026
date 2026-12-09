@@ -6,6 +6,7 @@ import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { payments, verifyWebhook, paymentCode } from './payments.js';
 import { deliverPending, ticketCode, qrPNG } from './tickets.js';
 import { trackPending } from './analytics.js';
+import { raffleInsert } from './raffle.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -824,4 +825,39 @@ test('a failed PostHog request is retried by the cron, which also backfills olde
   assert.deepEqual(captured.events.map((e) => e.properties.source), ['cron', 'cron']);
   await trackPending(env);
   assert.equal(captured.requests, 2, 'nothing left to send');
+});
+
+test('a raffle entry is a free paid order: the cron issues and emails it, it takes a seat and is not a sale', async (t) => {
+  const { env, db } = setup(t);
+  env.TICKET_EMAIL = mailer();
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const captured = posthog(env);
+  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', by: "Comunidad de O'Brien" };
+  const insert = raffleInsert(winner, { id: randomUUID(), now: new Date().toISOString() });
+  db.sqlite.exec(insert);
+  db.sqlite.exec(raffleInsert(winner, { id: randomUUID(), now: new Date().toISOString() }));
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM payment_orders').get().n, 1, 'the same winner and raffle is saved once');
+  assert.throws(() => raffleInsert({ ...winner, by: '' }, { id: 'x', now: 'y' }), /--by/);
+  assert.throws(() => raffleInsert({ ...winner, email: 'nope' }, { id: 'x', now: 'y' }), /email/);
+  await deliverPending(env);
+  await trackPending(env);
+  const order = db.sqlite.prepare('SELECT * FROM payment_orders').get();
+  assert.equal(order.origin, 'raffle');
+  assert.equal(order.raffled_by, "Comunidad de O'Brien");
+  assert.equal(order.customer_name, 'Ana Quispe');
+  assert.equal(order.customer_email, 'ana@example.com');
+  assert.match(order.ticket_code, /^FC26-/);
+  assert.equal(order.email_status, 'sent');
+  const [message] = env.TICKET_EMAIL.sent;
+  assert.ok(message.text.includes('Ganaste tu entrada en el sorteo de Comunidad de O\'Brien'));
+  assert.ok(message.html.includes('Sorteo') && !message.html.includes('Total pagado') && !message.text.includes('pago'));
+  assert.ok(message.html.includes(order.ticket_code));
+  assert.equal(captured.requests, 0, 'a raffle entry is never sent to PostHog as a sale');
+  env.PAYMENTS_CAPACITY = '1';
+  const catalog = await payments(new Request('https://flutterperu.com/api/payments/catalog'), env).then((r) => r.json());
+  assert.equal(catalog.sold_out, true, 'the winner takes a seat');
+  env.PAYMENTS_CAPACITY = '10';
+  // Purchases default to origin 'purchase'.
+  await create(env, randomUUID());
+  assert.equal(db.sqlite.prepare("SELECT origin FROM payment_orders WHERE origin != 'raffle'").get().origin, 'purchase');
 });

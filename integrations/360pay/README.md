@@ -250,7 +250,15 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
 - **Deliverability.** SPF, DKIM (`d=flutterperu.com`) and DMARC pass in Gmail. A new sending domain still lands in
   spam until it builds reputation: mark test emails as «No es spam», add the domain to Google Postmaster Tools and
   avoid bulk test sends to many new addresses at once.
-- **Check at the door.** `SELECT customer_name, status FROM payment_orders WHERE ticket_code = 'FC26-…'`.
+- **Check at the door.** `SELECT customer_name, status, origin, raffled_by FROM payment_orders WHERE ticket_code = 'FC26-…'`.
+- **Raffle entries.** A raffle winner gets a free entry with
+  `npm run raffle -- --name "<full name>" --email <email> --by "<who ran the raffle>"` (dry run; add `--send` to save
+  it, `--env staging` for staging). It inserts a `paid` order with `origin = 'raffle'` and `raffled_by` (migration
+  `0007`, `worker/raffle.js`), without 360Pay. The cron issues its entry code and emails the ticket within 10 minutes,
+  with a «¡Ganaste tu entrada!» header that names the raffle instead of a total. It takes a seat, is never sent to
+  PostHog as `ticket_paid`, and running it twice for the same email and raffle adds nothing. `amount_minor` keeps the
+  ticket's face value, so count revenue with `origin = 'purchase'`. List them with
+  `SELECT customer_name, customer_email, raffled_by, ticket_code, email_status FROM payment_orders WHERE origin = 'raffle'`.
 
 ### Email setup (once per account)
 
