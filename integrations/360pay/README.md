@@ -250,7 +250,20 @@ At the edge, a Cloudflare WAF rate-limiting rule on `POST /api/payments/order` b
 - **Deliverability.** SPF, DKIM (`d=flutterperu.com`) and DMARC pass in Gmail. A new sending domain still lands in
   spam until it builds reputation: mark test emails as «No es spam», add the domain to Google Postmaster Tools and
   avoid bulk test sends to many new addresses at once.
-- **Check at the door.** `SELECT customer_name, status FROM payment_orders WHERE ticket_code = 'FC26-…'`.
+- **Check at the door.** `SELECT customer_name, status, origin, origin_detail FROM payment_orders WHERE ticket_code = 'FC26-…'`.
+- **Granted entries (raffles and organizers).** Free entries without 360Pay, with
+  `npm run grant -- <raffle|organizer> --name "<full name>" --email <email> [--by "<text>"]` (dry run; add `--send` to
+  save it, `--env staging` for staging). It inserts a `paid` order with that `origin` and an `origin_detail`
+  (migration `0007`, `worker/grants.js`):
+  - `raffle`: `--by` is who ran the raffle, e.g. "Comunidad de diegoveloper" (required). Saved once per email and raffle.
+    It takes a seat of the event capacity. The email header says «¡Ganaste tu entrada!» and names the raffle.
+  - `organizer`: `--by` is an optional role or team, e.g. "Logística". Saved once per email. It does **not** take a
+    seat on sale, so the team never reduces the entries sold. The email header says «¡Gracias, equipo!».
+
+  The cron issues the entry code and emails the ticket within 10 minutes, with a row that says where the entry came
+  from instead of a total. Granted entries are never sent to PostHog as `ticket_paid`. `amount_minor` keeps the
+  ticket's face value, so count revenue with `origin = 'purchase'`. List them with
+  `SELECT origin, origin_detail, customer_name, customer_email, ticket_code, email_status FROM payment_orders WHERE origin != 'purchase'`.
 
 ### Email setup (once per account)
 

@@ -6,6 +6,7 @@ import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { payments, verifyWebhook, paymentCode } from './payments.js';
 import { deliverPending, ticketCode, qrPNG } from './tickets.js';
 import { trackPending } from './analytics.js';
+import { grantInsert } from './grants.js';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -824,4 +825,64 @@ test('a failed PostHog request is retried by the cron, which also backfills olde
   assert.deepEqual(captured.events.map((e) => e.properties.source), ['cron', 'cron']);
   await trackPending(env);
   assert.equal(captured.requests, 2, 'nothing left to send');
+});
+
+test('a raffle entry is a free paid order: the cron issues and emails it, it takes a seat and is not a sale', async (t) => {
+  const { env, db } = setup(t);
+  env.TICKET_EMAIL = mailer();
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const captured = posthog(env);
+  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', by: "Comunidad de O'Brien" };
+  const grant = (input) => grantInsert('raffle', input, { id: randomUUID(), now: new Date().toISOString() });
+  db.sqlite.exec(grant(winner));
+  db.sqlite.exec(grant(winner));
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM payment_orders').get().n, 1, 'the same winner and raffle is saved once');
+  assert.throws(() => grant({ ...winner, by: '' }), /who ran the raffle/);
+  assert.throws(() => grant({ ...winner, email: 'nope' }), /email/);
+  await deliverPending(env);
+  await trackPending(env);
+  const order = db.sqlite.prepare('SELECT * FROM payment_orders').get();
+  assert.equal(order.origin, 'raffle');
+  assert.equal(order.origin_detail, "Comunidad de O'Brien");
+  assert.equal(order.customer_name, 'Ana Quispe');
+  assert.equal(order.customer_email, 'ana@example.com');
+  assert.match(order.ticket_code, /^FC26-/);
+  assert.equal(order.email_status, 'sent');
+  const [message] = env.TICKET_EMAIL.sent;
+  assert.ok(message.text.includes("Ganaste tu entrada en el sorteo de Comunidad de O'Brien"));
+  assert.ok(message.html.includes('Sorteo') && !message.html.includes('Total pagado') && !message.text.includes('pago'));
+  assert.ok(message.html.includes(order.ticket_code));
+  assert.equal(captured.requests, 0, 'a raffle entry is never sent to PostHog as a sale');
+  env.PAYMENTS_CAPACITY = '1';
+  const catalog = await payments(new Request('https://flutterperu.com/api/payments/catalog'), env).then((r) => r.json());
+  assert.equal(catalog.sold_out, true, 'the winner takes a seat');
+  env.PAYMENTS_CAPACITY = '10';
+  // Purchases default to origin 'purchase'.
+  await create(env, randomUUID());
+  assert.equal(db.sqlite.prepare("SELECT origin FROM payment_orders WHERE origin != 'raffle'").get().origin, 'purchase');
+});
+
+test('an organizer entry is emailed as a team ticket, takes no seat on sale and is not a sale', async (t) => {
+  const { env, db } = setup(t);
+  env.TICKET_EMAIL = mailer();
+  env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
+  const captured = posthog(env);
+  const grant = (input) => grantInsert('organizer', input, { id: randomUUID(), now: new Date().toISOString() });
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', by: 'Logística' }));
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com' }));
+  db.sqlite.exec(grant({ name: 'Luis Rojas', email: 'luis@example.com' }));
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM payment_orders WHERE origin = 'organizer'").get().n, 2, 'one entry per organizer');
+  assert.throws(() => grantInsert('speaker', { name: 'Ana Quispe', email: 'ana@example.com' }, { id: 'x', now: 'y' }), /unknown entry type/);
+  await deliverPending(env);
+  await trackPending(env);
+  const [withRole, plain] = env.TICKET_EMAIL.sent;
+  assert.ok(withRole.text.includes('entrada de organizador') && withRole.text.includes('Equipo: Organización · Logística'));
+  assert.ok(plain.text.includes('Equipo: Organización\n'));
+  assert.ok(!withRole.html.includes('Total pagado'));
+  assert.equal(captured.requests, 0, 'organizer entries are never sent to PostHog as sales');
+  env.PAYMENTS_CAPACITY = '1';
+  const catalog = await payments(new Request('https://flutterperu.com/api/payments/catalog'), env).then((r) => r.json());
+  assert.deepEqual([catalog.sold_out, catalog.seats_available], [false, true], 'the team does not use seats on sale');
+  assert.equal((await payments(orderRequest(randomUUID(), buyer), env)).status, 200);
+  assert.equal((await payments(orderRequest(randomUUID(), { ...buyer, email: 'otra@example.com' }), env)).status, 409);
 });

@@ -1,6 +1,7 @@
 /**
  * Server-side PostHog event for every paid order: `ticket_paid`, sent once per order whichever path saw the
- * payment first (the 360Pay webhook, the buyer's status check or the cron). The browser's `checkout_paid`
+ * payment first (the 360Pay webhook, the buyer's status check or the cron). Granted entries (raffle, organizer) are
+ * not sales and are never sent. The browser's `checkout_paid`
  * misses buyers who pay in their bank app and never come back to the page; this one does not.
  *
  * Off unless POSTHOG_KEY (the public project key, the same as PUBLIC_POSTHOG_KEY) is set, so staging and
@@ -44,7 +45,7 @@ export async function trackPaid(env, ids, source) {
   let claimed = [];
   try {
     const result = await query(db, `UPDATE payment_orders SET paid_tracked_at = ?
-      WHERE id IN (SELECT value FROM json_each(?)) AND status = 'paid' AND paid_tracked_at IS NULL
+      WHERE id IN (SELECT value FROM json_each(?)) AND status = 'paid' AND origin = 'purchase' AND paid_tracked_at IS NULL
       RETURNING id, ticket_id, amount_minor, customer_role, paid_at`, Date.now(), JSON.stringify(ids)).all();
     claimed = result.results;
     if (!claimed.length) return;
@@ -66,7 +67,7 @@ export async function trackPaid(env, ids, source) {
 /** Cron: paid orders whose event is still missing (a failed request, or paid before this existed). */
 export async function trackPending(env) {
   if (!analyticsConfigured(env)) return;
-  const due = await query(env.PAYMENTS_DB, `SELECT id FROM payment_orders WHERE status = 'paid' AND paid_tracked_at IS NULL
+  const due = await query(env.PAYMENTS_DB, `SELECT id FROM payment_orders WHERE status = 'paid' AND origin = 'purchase' AND paid_tracked_at IS NULL
     ORDER BY paid_at LIMIT ?`, PER_RUN).all();
   await trackPaid(env, due.results.map((o) => o.id), 'cron');
 }
