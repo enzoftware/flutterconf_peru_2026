@@ -231,6 +231,7 @@ try {
   png(hero(['¡Ya casi', 'entras!']), 1200, 500, join(root, 'public/email/hero-codigo.png'));
   png(hero(['¡Pago', 'confirmado!']), 1200, 500, join(root, 'public/email/hero-entrada.png'));
   png(hero(['¡Ganaste tu', 'entrada!']), 1200, 500, join(root, 'public/email/hero-sorteo.png'));
+  png(hero(['¡Gracias,', 'equipo!']), 1200, 500, join(root, 'public/email/hero-equipo.png'));
   png(hero(['¡Separa tu', 'lugar!']), 1200, 500, join(root, 'public/email/hero-lugar.png'));
 } finally {
   rmSync(tmp, { recursive: true, force: true });

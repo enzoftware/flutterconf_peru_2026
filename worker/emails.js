@@ -11,7 +11,7 @@ const C = { ink: '#021C3F', blue: '#0553B1', yellow: '#FFF275', red: '#F25D50', 
 const FONT = 'Arial,Helvetica,sans-serif';
 const HEROES = {
   coupon: ['email/hero-codigo.png', '¡Ya casi entras!'], ticket: ['email/hero-entrada.png', '¡Pago confirmado!'],
-  raffle: ['email/hero-sorteo.png', '¡Ganaste tu entrada!'],
+  raffle: ['email/hero-sorteo.png', '¡Ganaste tu entrada!'], organizer: ['email/hero-equipo.png', '¡Gracias, equipo!'],
 };
 
 export const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -147,21 +147,36 @@ function invite(order) {
 
 /** Sent once the order is paid: the entry with its QR (inline PNG `qr`), the event details and a calendar invite. */
 export async function ticketEmail(order, env, qr) {
-  // A raffle entry (worker/raffle.js) was not paid: it names the raffle instead of a total.
-  const raffle = order.origin === 'raffle';
-  const heroImage = await hero(env, raffle ? 'raffle' : 'ticket');
+  // Granted entries (worker/grants.js) were not paid: they say where they came from instead of a total.
+  const { origin = 'purchase', origin_detail: detail } = order;
+  const kind = origin === 'purchase' ? 'ticket' : origin;
+  const name = escape(firstName(order.customer_name));
+  const copy = {
+    ticket: {
+      row: ['Total pagado', money(order.amount_minor)],
+      lead: `${name}, tu entrada ya está pagada. ¡Nos vemos en ${escape(event.name)}!`,
+      text: `¡Hola, ${order.customer_name}! Tu pago está confirmado.`,
+    },
+    raffle: {
+      row: ['Sorteo', detail], reason: `ganaste una entrada en el sorteo de ${detail}`,
+      lead: `¡Felicidades, ${name}! Ganaste tu entrada en el sorteo de ${escape(detail)}. ¡Nos vemos en ${escape(event.name)}!`,
+      text: `¡Felicidades, ${order.customer_name}! Ganaste tu entrada en el sorteo de ${detail}.`,
+    },
+    organizer: {
+      row: ['Equipo', detail ? `Organización · ${detail}` : 'Organización'], reason: `eres parte de la organización de ${event.name}`,
+      lead: `¡Hola, ${name}! Esta es tu entrada de organizador. Gracias por hacer posible ${escape(event.name)}.`,
+      text: `¡Hola, ${order.customer_name}! Esta es tu entrada de organizador de ${event.name}.`,
+    },
+  }[kind];
+  const heroImage = await hero(env, kind);
   const details = [
-    ['Nombre', order.customer_name], ['Entrada', order.ticket_name],
-    raffle ? ['Sorteo', order.raffled_by] : ['Total pagado', money(order.amount_minor)],
+    ['Nombre', order.customer_name], ['Entrada', order.ticket_name], copy.row,
     ['Fecha', `${event.dateLong}, ${event.hours}`], ['Lugar', `${event.venue}. ${event.address}, ${event.city}`],
   ];
   const html = layout({
-    kind: raffle ? 'raffle' : 'ticket', heroImage, recipient: order.customer_email,
-    ...(raffle && { reason: `ganaste una entrada en el sorteo de ${order.raffled_by}` }),
+    kind, heroImage, recipient: order.customer_email, ...(copy.reason && { reason: copy.reason }),
     preheader: `Tu código de entrada es ${order.ticket_code}. Muestra el QR en el ingreso el ${weekday.toLowerCase()} ${day} de ${month}.`,
-    lead: raffle
-      ? `¡Felicidades, ${escape(firstName(order.customer_name))}! Ganaste tu entrada en el sorteo de ${escape(order.raffled_by)}. ¡Nos vemos en ${escape(event.name)}!`
-      : `${escape(firstName(order.customer_name))}, tu entrada ya está pagada. ¡Nos vemos en ${escape(event.name)}!`,
+    lead: copy.lead,
     body: card(`<div style="text-align:center">${label('Tu entrada', C.ink)}
 <img src="cid:ticket-qr" width="220" height="220" alt="QR de tu entrada ${escape(order.ticket_code)}" style="display:block;margin:12px auto 10px;width:220px;height:220px;border:3px solid ${C.ink};border-radius:12px;background:#FFFFFF">
 <div class="code" style="margin:0 0 6px;font-family:${FONT};font-size:28px;font-weight:bold;line-height:1.1;letter-spacing:2px;color:${C.ink}">${escape(order.ticket_code)}</div>
@@ -170,7 +185,7 @@ ${rows(details.map(([name, value]) => [name, escape(value)]))}`)
       + button(calendarUrl(), 'Agregar al calendario') + button(event.mapsUrl, 'Cómo llegar', C.green),
   });
   const text = [
-    raffle ? `¡Felicidades, ${order.customer_name}! Ganaste tu entrada en el sorteo de ${order.raffled_by}.` : `¡Hola, ${order.customer_name}! Tu pago está confirmado.`, '',
+    copy.text, '',
     'Esta es tu entrada. Muestra el código en el ingreso el día del evento.', '',
     `Código de entrada: ${order.ticket_code}`, `Correo: ${order.customer_email}`,
     ...details.map(([name, value]) => `${name}: ${value}`), '',

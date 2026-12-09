@@ -16,7 +16,7 @@
     "preview:cf": "wrangler dev",
     "deploy:cf": "npm run build:cf && wrangler deploy --env=\"\"",
     "campaign": "node scripts/campaign.mjs",
-    "raffle": "node scripts/raffle-ticket.mjs",
+    "grant": "node scripts/grant-ticket.mjs",
     "build:staging": "SITE_URL=${SITE_URL:-https://staging.flutterperu.com} BASE_PATH=/ npm run build && node scripts/noindex.mjs",
     "preview:staging": "wrangler dev --env staging",
     "deploy:staging": "npm run build:staging && wrangler deploy --env staging",

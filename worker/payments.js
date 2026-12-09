@@ -64,7 +64,7 @@ const holdCutoff = () => new Date(Date.now() - HOLD_MINUTES * 60000).toISOString
 
 async function seats(env) {
   const row = await query(env.PAYMENTS_DB, `SELECT
-    COUNT(*) FILTER (WHERE status = 'paid') AS paid,
+    COUNT(*) FILTER (WHERE status = 'paid' AND origin != 'organizer') AS paid,
     COUNT(*) FILTER (WHERE status NOT IN ('paid', 'voided') AND created_at > ?) AS held
     FROM payment_orders`, holdCutoff()).first();
   const total = capacity(env);
@@ -268,7 +268,7 @@ async function createOrder(request, env, ctx) {
         (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, customer_role, consent_at, provider_request, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE (SELECT COUNT(*) FROM payment_orders
-          WHERE status = 'paid' OR (status != 'voided' AND created_at > ?)) < ?`, id, externalRef, buyer.ticket.id, buyer.ticket.name,
+          WHERE (status = 'paid' AND origin != 'organizer') OR (status != 'voided' AND status != 'paid' AND created_at > ?)) < ?`, id, externalRef, buyer.ticket.id, buyer.ticket.name,
       Math.round(buyer.ticket.price * 100), buyer.name, buyer.email, buyer.role, now, providerRequest, now, cutoff, capacity(env)).run();
       order = await query(db, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
       if (!order) {

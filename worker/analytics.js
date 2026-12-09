@@ -1,7 +1,7 @@
 /**
  * Server-side PostHog event for every paid order: `ticket_paid`, sent once per order whichever path saw the
- * payment first (the 360Pay webhook, the buyer's status check or the cron). Raffle entries are not sales and
- * are never sent. The browser's `checkout_paid`
+ * payment first (the 360Pay webhook, the buyer's status check or the cron). Granted entries (raffle, organizer) are
+ * not sales and are never sent. The browser's `checkout_paid`
  * misses buyers who pay in their bank app and never come back to the page; this one does not.
  *
  * Off unless POSTHOG_KEY (the public project key, the same as PUBLIC_POSTHOG_KEY) is set, so staging and
