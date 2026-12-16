@@ -39,7 +39,7 @@ const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN
           <fieldset data-fields disabled>
             <input type="hidden" name="ticket_id" value={ticket.id} />
             <p class="checkout-price"><span>{ticket.name}</span><strong>{price}</strong><small>{ticket.note}</small></p>
-            <label class="fl-f"><span>Nombre</span><input name="name" autocomplete="name" autocapitalize="words" required minlength="2" maxlength="80" placeholder="¿Cómo te llamas?" /></label>
+            <label class="fl-f"><span>Nombre y apellidos</span><input name="name" autocomplete="name" autocapitalize="words" required minlength="3" maxlength="80" pattern="\s*\S+(\s+\S+)+\s*" title="Escribe tu nombre y apellidos, como en tu DNI." placeholder="Como en tu DNI" /></label>
             <label class="fl-f"><span>Correo</span><input name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required maxlength="120" placeholder="tu@correo.com" /></label>
             <fieldset class="fl-f roles">
               <legend>¿Cómo te describes?</legend>

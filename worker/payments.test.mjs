@@ -203,7 +203,7 @@ test('sandbox can issue and reconcile by polling without a webhook secret; produ
 
 test('price overrides, invalid buyers, cross-origin writes and invalid tokens cannot issue coupons', async (t) => {
   const { env, requests } = setup(t);
-  for (const data of [{ ...buyer, amount: 1 }, { ...buyer, status: 'paid' }, { ...buyer, name: '1' }, { ...buyer, email: 'bad' }, { ...buyer, consent: false }, { ...buyer, ticket_id: 'missing' }, { ...buyer, website: 'bot' }]) {
+  for (const data of [{ ...buyer, amount: 1 }, { ...buyer, status: 'paid' }, { ...buyer, name: '1' }, { ...buyer, name: 'María' }, { ...buyer, email: 'bad' }, { ...buyer, consent: false }, { ...buyer, ticket_id: 'missing' }, { ...buyer, website: 'bot' }]) {
     assert.equal((await payments(orderRequest(randomUUID(), data), env)).status, 400);
   }
   for (const ticket_id of ['01', '02', '03']) {
@@ -839,6 +839,7 @@ test('a raffle entry is a free paid order: the cron issues and emails it, it tak
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM payment_orders').get().n, 1, 'the same winner and raffle is saved once');
   assert.throws(() => grant({ ...winner, by: '' }), /who ran the raffle/);
   assert.throws(() => grant({ ...winner, email: 'nope' }), /email/);
+  assert.throws(() => grant({ ...winner, name: 'Ana' }), /surname/);
   await deliverPending(env);
   await trackPending(env);
   const order = db.sqlite.prepare('SELECT * FROM payment_orders').get();
