@@ -1,9 +1,10 @@
 /**
- * Gives someone a free entry. Run: `npm run grant -- <raffle|organizer> --name "<full name>" --email <email> [--by "<text>"]`.
+ * Gives someone a free entry. Run: `npm run grant -- <raffle|organizer> --name "<full name>" --email <email> --dni <number> [--by "<text>"]`.
  *
  *   raffle | organizer  The kind of entry (worker/grants.js)
  *   --name <name>       Full name, as it should appear on the ticket
  *   --email <email>     Where the ticket goes
+ *   --dni <number>      DNI, carné de extranjería or passport, for the venue's guest list (required)
  *   --by <text>         Raffle: who ran it, e.g. "Comunidad de diegoveloper" (required).
  *                       Organizer: their role or team, e.g. "Logística" (optional). Stored in D1 and shown in the email
  *   --env staging       Use the staging database (default: production)
@@ -35,7 +36,7 @@ async function d1(target, command) {
 const { values, positionals: [origin] } = parseArgs({
   allowPositionals: true,
   options: {
-    name: { type: 'string' }, email: { type: 'string' }, by: { type: 'string' },
+    name: { type: 'string' }, email: { type: 'string' }, dni: { type: 'string' }, by: { type: 'string' },
     env: { type: 'string', default: 'production' }, send: { type: 'boolean', default: false },
   },
 });

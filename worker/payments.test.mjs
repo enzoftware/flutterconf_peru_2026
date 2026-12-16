@@ -12,7 +12,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 const workspace = '690000000000000000000002';
 const secret = 'synthetic-signing-secret-for-local-tests';
-const buyer = { ticket_id: 'entrada', name: 'María Torres', email: 'maria@example.com', role: 'dev-flutter', consent: true };
+const buyer = { ticket_id: 'entrada', name: 'María Torres', email: 'maria@example.com', document: '12345678', role: 'dev-flutter', consent: true };
 
 // Execute the real migrations and queries against SQLite, with the small D1 call interface.
 function database() {
@@ -203,7 +203,7 @@ test('sandbox can issue and reconcile by polling without a webhook secret; produ
 
 test('price overrides, invalid buyers, cross-origin writes and invalid tokens cannot issue coupons', async (t) => {
   const { env, requests } = setup(t);
-  for (const data of [{ ...buyer, amount: 1 }, { ...buyer, status: 'paid' }, { ...buyer, name: '1' }, { ...buyer, name: 'María' }, { ...buyer, email: 'bad' }, { ...buyer, consent: false }, { ...buyer, ticket_id: 'missing' }, { ...buyer, website: 'bot' }]) {
+  for (const data of [{ ...buyer, amount: 1 }, { ...buyer, status: 'paid' }, { ...buyer, name: '1' }, { ...buyer, name: 'María' }, { ...buyer, document: '' }, { ...buyer, document: '123' }, { ...buyer, document: '12345678901234' }, { ...buyer, email: 'bad' }, { ...buyer, consent: false }, { ...buyer, ticket_id: 'missing' }, { ...buyer, website: 'bot' }]) {
     assert.equal((await payments(orderRequest(randomUUID(), data), env)).status, 400);
   }
   for (const ticket_id of ['01', '02', '03']) {
@@ -222,6 +222,21 @@ test('duplicate submits reuse one coupon and reject changed buyer data', async (
   assert.equal(coupons.size, 1);
   assert.equal((await payments(orderRequest(token, { ...buyer, email: 'otra@example.com' }), env)).status, 409);
   assert.equal((await payments(orderRequest(token, { ...buyer, role: 'estudiante' }), env)).status, 409);
+  assert.equal((await payments(orderRequest(token, { ...buyer, document: '87654321' }), env)).status, 409);
+});
+
+test('the identity document is required, normalized and kept private', async (t) => {
+  const { env, db, requests } = setup(t);
+  const response = await payments(orderRequest(randomUUID(), { ...buyer, document: undefined }), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'document');
+  const order = await create(env, randomUUID(), { ...buyer, document: ' 12 345-678 ' });
+  const saved = db.sqlite.prepare('SELECT customer_document FROM payment_orders WHERE payment_coupon_code = ?').get(order.payment_coupon_code);
+  assert.equal(saved.customer_document, '12345678');
+  const passport = await create(env, randomUUID(), { ...buyer, email: 'ana@example.com', document: 'ab123456' });
+  assert.equal(db.sqlite.prepare('SELECT customer_document FROM payment_orders WHERE payment_coupon_code = ?').get(passport.payment_coupon_code).customer_document, 'AB123456');
+  assert.equal(JSON.stringify(requests).includes('12345678'), false, 'the document never goes to 360Pay');
+  assert.equal(JSON.stringify(order).includes('12345678'), false, 'nor back to the page');
 });
 
 test('attendee roles are validated and kept with the order without changing the provider payload', async (t) => {
@@ -832,7 +847,7 @@ test('a raffle entry is a free paid order: the cron issues and emails it, it tak
   env.TICKET_EMAIL = mailer();
   env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
   const captured = posthog(env);
-  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', by: "Comunidad de O'Brien" };
+  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', dni: '4567 8912', by: "Comunidad de O'Brien" };
   const grant = (input) => grantInsert('raffle', input, { id: randomUUID(), now: new Date().toISOString() });
   db.sqlite.exec(grant(winner));
   db.sqlite.exec(grant(winner));
@@ -840,12 +855,15 @@ test('a raffle entry is a free paid order: the cron issues and emails it, it tak
   assert.throws(() => grant({ ...winner, by: '' }), /who ran the raffle/);
   assert.throws(() => grant({ ...winner, email: 'nope' }), /email/);
   assert.throws(() => grant({ ...winner, name: 'Ana' }), /surname/);
+  assert.throws(() => grant({ ...winner, dni: '12' }), /DNI/);
+  assert.throws(() => grant({ ...winner, dni: undefined }), /DNI/);
   await deliverPending(env);
   await trackPending(env);
   const order = db.sqlite.prepare('SELECT * FROM payment_orders').get();
   assert.equal(order.origin, 'raffle');
   assert.equal(order.origin_detail, "Comunidad de O'Brien");
   assert.equal(order.customer_name, 'Ana Quispe');
+  assert.equal(order.customer_document, '45678912');
   assert.equal(order.customer_email, 'ana@example.com');
   assert.match(order.ticket_code, /^FC26-/);
   assert.equal(order.email_status, 'sent');
@@ -869,9 +887,9 @@ test('an organizer entry is emailed as a team ticket, takes no seat on sale and 
   env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
   const captured = posthog(env);
   const grant = (input) => grantInsert('organizer', input, { id: randomUUID(), now: new Date().toISOString() });
-  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', by: 'Logística' }));
-  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com' }));
-  db.sqlite.exec(grant({ name: 'Luis Rojas', email: 'luis@example.com' }));
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', dni: '12345678', by: 'Logística' }));
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', dni: '12345678' }));
+  db.sqlite.exec(grant({ name: 'Luis Rojas', email: 'luis@example.com', dni: '12345678' }));
   assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM payment_orders WHERE origin = 'organizer'").get().n, 2, 'one entry per organizer');
   assert.throws(() => grantInsert('speaker', { name: 'Ana Quispe', email: 'ana@example.com' }, { id: 'x', now: 'y' }), /unknown entry type/);
   await deliverPending(env);

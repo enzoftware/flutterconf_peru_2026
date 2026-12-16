@@ -85,7 +85,7 @@ export function recipients(csv, exclude = new Set()) {
     if (seen.has(key)) { skipped.duplicate++; continue; }
     seen.add(key);
     if (exclude.has(key)) { skipped.excluded++; continue; }
-    list.push({ email: address, key, name: firstName(row[name]) });
+    list.push({ email: address, key, name: firstName(row[name]), fullName: row[name].replace(/^'/, '').trim().replace(/\s+/g, ' ') });
   }
   return { list, skipped };
 }
@@ -160,7 +160,7 @@ async function main() {
   if (!values.send) {
     const sample = pending[0] ?? list[0];
     if (sample) {
-      const email = template.render({ name: sample.name, r: recipientId(campaign, sample.email) }, base);
+      const email = template.render({ name: sample.name, fullName: sample.fullName, r: recipientId(campaign, sample.email) }, base);
       writeFileSync(join(out, 'preview.html'), email.html);
       writeFileSync(join(out, 'preview.txt'), `Subject: ${email.subject}\n\n${email.text}`);
       console.log(`Dry run, nothing sent. Preview for ${sample.name}: ${join(out, 'preview.html')}\nAdd --send to send.`);
@@ -170,7 +170,7 @@ async function main() {
   if (!existsSync(log)) writeFileSync(log, 'key,status,at,detail\n');
   let ok = 0, failed = 0;
   for (const [i, person] of pending.entries()) {
-    const email = template.render({ name: person.name, r: recipientId(campaign, person.email) }, base);
+    const email = template.render({ name: person.name, fullName: person.fullName, r: recipientId(campaign, person.email) }, base);
     try {
       await deliver({ to: person.email, ...email });
       appendFileSync(log, `${person.key},ok,${new Date().toISOString()},\n`);

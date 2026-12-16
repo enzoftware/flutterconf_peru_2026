@@ -75,6 +75,7 @@ if (root) {
   const messages: Record<string, string> = {
     name: 'Escribe tu nombre y apellidos, como en tu DNI. Usa letras, espacios, puntos o guiones.',
     email: 'Escribe un correo válido.',
+    document: 'Revisa tu DNI: 8 números. Si no tienes, usa tu carné de extranjería o pasaporte.',
     role: 'Elige la opción que mejor te describe.',
     consent: 'Acepta el uso de tus datos para gestionar tu entrada.',
     ticket: 'Actualiza la página para generar el código de tu entrada.',
@@ -95,8 +96,8 @@ if (root) {
   // Funnel state for PostHog (see the header). Flags kept per tab so a reload doesn't count an order twice.
   const flag = (key: string) => { try { return sessionStorage.getItem(`${STORAGE}-${key}`) === '1'; } catch { return false; } };
   const setFlag = (key: string) => { try { sessionStorage.setItem(`${STORAGE}-${key}`, '1'); } catch { /* counted once per page instead */ } };
-  const FIELDS = ['name', 'email', 'role', 'consent'];
-  const FIELD_ERRORS = ['name', 'email', 'role', 'consent', 'ticket'];
+  const FIELDS = ['name', 'email', 'document', 'role', 'consent'];
+  const FIELD_ERRORS = ['name', 'email', 'document', 'role', 'consent', 'ticket'];
   let started = false;
   let startedAt = 0;
   let lastField = '';
@@ -370,7 +371,7 @@ if (root) {
     const retry = Boolean(lockedBuyer);
     const buyer = lockedBuyer ?? {
       ticket_id: String(data.get('ticket_id') ?? ''), name: String(data.get('name') ?? ''),
-      email: String(data.get('email') ?? ''), role: String(data.get('role') ?? ''),
+      email: String(data.get('email') ?? ''), document: String(data.get('document') ?? ''), role: String(data.get('role') ?? ''),
       consent: data.get('consent') === 'on', website: String(data.get('website') ?? ''),
     };
     // A retry of an issued order needs no new check, but the server decides: always send a fresh token.
