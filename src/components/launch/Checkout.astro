@@ -41,12 +41,13 @@ const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN
             <p class="checkout-price"><span>{ticket.name}</span><strong>{price}</strong><small>{ticket.note}</small></p>
             <label class="fl-f"><span>Nombre y apellidos</span><input name="name" autocomplete="name" autocapitalize="words" required minlength="3" maxlength="80" pattern="\s*\S+(\s+\S+)+\s*" title="Escribe tu nombre y apellidos, como en tu DNI." placeholder="Como en tu DNI" /></label>
             <label class="fl-f"><span>Correo</span><input name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required maxlength="120" placeholder="tu@correo.com" /></label>
+            <label class="fl-f"><span>DNI</span><input name="document" autocomplete="off" autocapitalize="characters" spellcheck="false" required minlength="6" maxlength="16" pattern="[\s.\-]*([A-Za-z0-9][\s.\-]*){6,12}" title="Escribe tu DNI (8 números). Si no tienes, tu carné de extranjería o pasaporte." placeholder="12345678 o carné de extranjería" /></label>
             <fieldset class="fl-f roles">
               <legend>¿Cómo te describes?</legend>
               <div>{ROLES.map(([value, label]) => <label class="role"><input type="radio" name="role" value={value} required /><span>{label}</span></label>)}</div>
             </fieldset>
             <label class="hp" aria-hidden="true">Sitio web<input name="website" tabindex="-1" autocomplete="off" /></label>
-            <label class="consent"><input name="consent" type="checkbox" required /><span>Acepto que usen mis datos para gestionar mi entrada y el pago de FlutterConf Perú 2026.</span></label>
+            <label class="consent"><input name="consent" type="checkbox" required /><span>Acepto que usen mis datos para gestionar mi entrada y el pago de FlutterConf Perú 2026, y que compartan mi nombre y DNI con Bloom Tower para el ingreso al edificio.</span></label>
             <div class="checkout-verify" data-turnstile></div>
             <button type="submit" class="bt dk fsub" data-create>Comprar entrada</button>
           </fieldset>

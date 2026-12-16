@@ -17,9 +17,10 @@ export const GRANTS = {
 };
 const EMAIL = /^[a-z0-9_][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 const NAME = /^\p{L}[\p{L}\p{M}' .-]*$/u;
+const DOCUMENT = /^[A-Z0-9]{6,12}$/;
 
 /** Same normalization and rules as the checkout (validateBuyer in worker/payments.js). */
-export function grantee(origin, { name, email, by }) {
+export function grantee(origin, { name, email, by, dni }) {
   const grant = GRANTS[origin];
   if (!grant) throw new Error(`unknown entry type "${origin}": use ${Object.keys(GRANTS).join(' or ')}`);
   const person = {
@@ -27,9 +28,12 @@ export function grantee(origin, { name, email, by }) {
     name: String(name ?? '').trim().replace(/\s+/g, ' '),
     email: String(email ?? '').trim().toLowerCase(),
     detail: String(by ?? '').trim().replace(/\s+/g, ' ') || null,
+    // Optional here (organizers may not have handed it in yet); same normalization as normalizeDocument().
+    document: String(dni ?? '').replace(/[\s.-]/g, '').toUpperCase() || null,
   };
   if (person.name.length < 2 || person.name.length > 80 || !NAME.test(person.name) || !/ .*\p{L}/u.test(person.name)) throw new Error('invalid name: use given name and surname');
   if (person.email.length > 120 || !EMAIL.test(person.email)) throw new Error('invalid email');
+  if (person.document && !DOCUMENT.test(person.document)) throw new Error('invalid DNI: 6 to 12 letters or digits');
   if (grant.required && (!person.detail || person.detail.length < 2)) throw new Error(`missing ${grant.detail}`);
   if (person.detail && person.detail.length > 120) throw new Error(`${grant.detail} is too long`);
   return person;
@@ -43,15 +47,15 @@ export const sqlValue = (value) => (value === null ? 'NULL' : `'${String(value).
  * `id` is any unique string; `now` an ISO timestamp.
  */
 export function grantInsert(origin, input, { id, now }) {
-  const { name, email, detail } = grantee(origin, input);
+  const { name, email, detail, document } = grantee(origin, input);
   const [ticket] = tickets;
   const ref = `${origin}-${id}`;
   const same = origin === 'raffle' ? ` AND origin_detail = ${sqlValue(detail)}` : '';
   return `INSERT INTO payment_orders
-  (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, consent_at,
+  (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, customer_document, consent_at,
    provider_request, status, paid_at, created_at, origin, origin_detail)
 SELECT ${[ref, ref, ticket.id, ticket.name].map(sqlValue).join(', ')}, ${Math.round(ticket.price * 100)},
-  ${[name, email, now, '{}', 'paid', now, now, origin, detail].map(sqlValue).join(', ')}
+  ${[name, email, document, now, '{}', 'paid', now, now, origin, detail].map(sqlValue).join(', ')}
 WHERE NOT EXISTS (SELECT 1 FROM payment_orders
   WHERE origin = ${sqlValue(origin)} AND customer_email = ${sqlValue(email)}${same});`;
 }

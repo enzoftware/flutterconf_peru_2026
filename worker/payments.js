@@ -99,21 +99,28 @@ function parse(raw) {
   try { return JSON.parse(raw); } catch { fail('bad_request'); }
 }
 
+// DNI (8 digits), carné de extranjería or passport: the venue needs one on its guest list.
+const DOCUMENT = /^[A-Z0-9]{6,12}$/;
+/** Uppercase letters and digits only, so "12 345-678" and "12345678" are the same document. */
+export const normalizeDocument = (value) => (typeof value === 'string' ? value.replace(/[\s.-]/g, '').toUpperCase() : '');
+
 function validateBuyer(body) {
   if (!body || Array.isArray(body) || typeof body !== 'object') fail('bad_request');
   // No price, currency, coupon ID or paid state can be set by a public caller.
-  if (Object.keys(body).some((k) => !['ticket_id', 'name', 'email', 'role', 'consent', 'website', 'turnstile'].includes(k))) fail('bad_request');
+  if (Object.keys(body).some((k) => !['ticket_id', 'name', 'email', 'document', 'role', 'consent', 'website', 'turnstile'].includes(k))) fail('bad_request');
   if (body.website) fail('bad_request');
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const document = normalizeDocument(body.document);
   // The venue's guest list needs given name and surname, so one word is not enough.
   if (name.length < 2 || name.length > 80 || !/ .*\p{L}/u.test(name) || !/^\p{L}[\p{L}\p{M}' .-]*$/u.test(name)) fail('name');
   if (email.length > 120 || !/^[a-z0-9_][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) fail('email');
+  if (!DOCUMENT.test(document)) fail('document');
   if (!ROLES.includes(body.role)) fail('role');
   if (body.consent !== true) fail('consent');
   const ticket = tickets.find((t) => t.id === body.ticket_id);
   if (!ticket || !Number.isSafeInteger(Math.round(ticket.price * 100)) || ticket.price <= 0) fail('ticket');
-  return { name, email, role: body.role, ticket };
+  return { name, email, document, role: body.role, ticket };
 }
 
 async function orderId(request) {
@@ -266,11 +273,11 @@ async function createOrder(request, env, ctx) {
       });
       // The seat check is part of the insert, so simultaneous buyers cannot overfill the room.
       await query(db, `INSERT OR IGNORE INTO payment_orders
-        (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, customer_role, consent_at, provider_request, created_at)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        (id, external_ref, ticket_id, ticket_name, amount_minor, customer_name, customer_email, customer_document, customer_role, consent_at, provider_request, created_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE (SELECT COUNT(*) FROM payment_orders
           WHERE (status = 'paid' AND origin != 'organizer') OR (status != 'voided' AND status != 'paid' AND created_at > ?)) < ?`, id, externalRef, buyer.ticket.id, buyer.ticket.name,
-      Math.round(buyer.ticket.price * 100), buyer.name, buyer.email, buyer.role, now, providerRequest, now, cutoff, capacity(env)).run();
+      Math.round(buyer.ticket.price * 100), buyer.name, buyer.email, buyer.document, buyer.role, now, providerRequest, now, cutoff, capacity(env)).run();
       order = await query(db, 'SELECT * FROM payment_orders WHERE id = ?', id).first();
       if (!order) {
         const left = await seats(env);
@@ -282,6 +289,7 @@ async function createOrder(request, env, ctx) {
   }
   if (order.ticket_id !== buyer.ticket.id || order.customer_name !== buyer.name || order.customer_email !== buyer.email) fail('order_conflict', 409);
   if (order.customer_role !== null && order.customer_role !== buyer.role) fail('order_conflict', 409);
+  if (order.customer_document !== null && order.customer_document !== buyer.document) fail('order_conflict', 409);
   order = await recoverCoupon(order, env);
   await emailCoupon(env, ctx, order);
   return json({ ok: true, order: publicOrder(order, env) });
