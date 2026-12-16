@@ -29,7 +29,8 @@
     "migrations_dir": "worker/migrations"
   }],
   "vars": {
-    "PAYMENTS_ENABLED": "true",
+    // Ticket sales closed on 16 Dec 2026: no new orders; paid and pending ones keep working (see event.json ticketsOpen).
+    "PAYMENTS_ENABLED": "false",
     "STUDIO_API_BASE_URL": "https://api.360studio.app/v1",
     // Public Turnstile site key (widget "FlutterConf Perú checkout": flutterperu.com and jjleoncamilo.workers.dev).
     // Its secret is the TURNSTILE_SECRET_KEY Worker secret.

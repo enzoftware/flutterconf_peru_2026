@@ -97,6 +97,8 @@
 .ln .checkout-support a{ color:inherit; font-weight:800; text-decoration-thickness:2px; text-underline-offset:3px; overflow-wrap:anywhere }
 .ln .checkout-support a:focus-visible{ outline:3px solid var(--ink); outline-offset:2px; border-radius:4px }
 /* Before paying, the card ends with the contact address; once paid, the ticket carries its own. */
+/* Sales closed: what ticket holders need on the day. */
+.ln .closed-list{ display:grid; gap:12px; margin:16px 0 0; padding:0 0 0 20px; line-height:1.5 }
 .ln .checkout-contact{ margin-top:18px; padding-top:14px; border-top:2px dashed currentColor }
 .ln .checkout-card.is-paid .checkout-contact{ display:none }
 @keyframes checkout-confirm-pop{ 0%{ opacity:0; transform:translateY(16px) scale(.72) } 70%{ opacity:1; transform:translateY(-3px) scale(1.04) } 100%{ opacity:1; transform:translateY(0) scale(1) } }

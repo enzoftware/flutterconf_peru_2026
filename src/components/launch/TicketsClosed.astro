@@ -1,0 +1,39 @@
+---
+/**
+ * Replaces the 360Pay checkout once ticket sales close. Keeps the #entradas and #registro anchors so old links
+ * still land here, and tells ticket holders where their entry is. The Worker stops new orders with
+ * PAYMENTS_ENABLED=false; Checkout.astro stays in the repo in case sales reopen.
+ */
+import Neon from '../Neon.astro';
+import Dash from '../Dash.astro';
+import Floater from '../Floater.astro';
+import { sparkle, diamond } from '../../lib/art';
+import event from '../../data/event.json';
+---
+<section class="z rg checkout" id="entradas" style="--a:#0553B1;--b:#FFF275;--fg:#021C3F">
+  <span class="checkout-anchor" id="registro" aria-hidden="true"></span>
+  <Floater svg={sparkle('#F25D50')} x="5%" y="520px" w={44} spd={-220} rot={90} />
+  <Floater svg={diamond('#6200EE', '#021C3F')} x="90%" y="700px" w={36} spd={-260} rot={-60} />
+  <div class="wrap rgg">
+    <div class="rgi">
+      <h2 data-r="pop"><Neon text={'¡Venta\ncerrada!'} /></h2>
+      <ul class="perks">
+        <li data-r="left"><b>Cerramos la venta</b> de entradas: ya no hay entradas disponibles.</li>
+        <li data-r="left" style="--d:.06s">Gracias a todos los que <b>separaron su entrada</b>.</li>
+        <li data-r="left" style="--d:.12s">¡Nos vemos el <b>sábado 19</b> en Bloom Tower!</li>
+      </ul>
+    </div>
+    <div class="fcard-w" data-r="zoom">
+      <div class="fpeek" aria-hidden="true"><Dash flag={false} /></div>
+      <div class="checkout-card fcard closed-card">
+        <p class="checkout-state">¿Ya tienes tu entrada?</p>
+        <ul class="closed-list">
+          <li>Tu <b>código de ingreso y QR</b> están en el correo con el que recibiste tu entrada.</li>
+          <li>Lleva tu <b>DNI</b> para el ingreso al edificio.</li>
+          <li>Abrimos a las <b>{event.start.replace(/^0/, '')}</b> en {event.address}.</li>
+        </ul>
+        <p class="checkout-support checkout-contact">¿No encuentras tu entrada? Escríbenos a <a href={`mailto:${event.contactEmail}`} data-ev="contact_email_click" data-ev-label="tickets_closed">{event.contactEmail}</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
