@@ -847,7 +847,7 @@ test('a raffle entry is a free paid order: the cron issues and emails it, it tak
   env.TICKET_EMAIL = mailer();
   env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
   const captured = posthog(env);
-  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', by: "Comunidad de O'Brien" };
+  const winner = { name: '  Ana   Quispe ', email: 'Ana@Example.com', dni: '4567 8912', by: "Comunidad de O'Brien" };
   const grant = (input) => grantInsert('raffle', input, { id: randomUUID(), now: new Date().toISOString() });
   db.sqlite.exec(grant(winner));
   db.sqlite.exec(grant(winner));
@@ -856,12 +856,14 @@ test('a raffle entry is a free paid order: the cron issues and emails it, it tak
   assert.throws(() => grant({ ...winner, email: 'nope' }), /email/);
   assert.throws(() => grant({ ...winner, name: 'Ana' }), /surname/);
   assert.throws(() => grant({ ...winner, dni: '12' }), /DNI/);
+  assert.throws(() => grant({ ...winner, dni: undefined }), /DNI/);
   await deliverPending(env);
   await trackPending(env);
   const order = db.sqlite.prepare('SELECT * FROM payment_orders').get();
   assert.equal(order.origin, 'raffle');
   assert.equal(order.origin_detail, "Comunidad de O'Brien");
   assert.equal(order.customer_name, 'Ana Quispe');
+  assert.equal(order.customer_document, '45678912');
   assert.equal(order.customer_email, 'ana@example.com');
   assert.match(order.ticket_code, /^FC26-/);
   assert.equal(order.email_status, 'sent');
@@ -885,9 +887,9 @@ test('an organizer entry is emailed as a team ticket, takes no seat on sale and 
   env.TICKET_EMAIL_FROM = 'entradas@flutterperu.com';
   const captured = posthog(env);
   const grant = (input) => grantInsert('organizer', input, { id: randomUUID(), now: new Date().toISOString() });
-  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', by: 'Logística' }));
-  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com' }));
-  db.sqlite.exec(grant({ name: 'Luis Rojas', email: 'luis@example.com' }));
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', dni: '12345678', by: 'Logística' }));
+  db.sqlite.exec(grant({ name: 'Rosa Huamán', email: 'rosa@example.com', dni: '12345678' }));
+  db.sqlite.exec(grant({ name: 'Luis Rojas', email: 'luis@example.com', dni: '12345678' }));
   assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM payment_orders WHERE origin = 'organizer'").get().n, 2, 'one entry per organizer');
   assert.throws(() => grantInsert('speaker', { name: 'Ana Quispe', email: 'ana@example.com' }, { id: 'x', now: 'y' }), /unknown entry type/);
   await deliverPending(env);

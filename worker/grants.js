@@ -28,12 +28,12 @@ export function grantee(origin, { name, email, by, dni }) {
     name: String(name ?? '').trim().replace(/\s+/g, ' '),
     email: String(email ?? '').trim().toLowerCase(),
     detail: String(by ?? '').trim().replace(/\s+/g, ' ') || null,
-    // Optional here (organizers may not have handed it in yet); same normalization as normalizeDocument().
+    // Required like at checkout: the venue's guest list needs it. Same normalization as normalizeDocument().
     document: String(dni ?? '').replace(/[\s.-]/g, '').toUpperCase() || null,
   };
   if (person.name.length < 2 || person.name.length > 80 || !NAME.test(person.name) || !/ .*\p{L}/u.test(person.name)) throw new Error('invalid name: use given name and surname');
   if (person.email.length > 120 || !EMAIL.test(person.email)) throw new Error('invalid email');
-  if (person.document && !DOCUMENT.test(person.document)) throw new Error('invalid DNI: 6 to 12 letters or digits');
+  if (!DOCUMENT.test(person.document ?? '')) throw new Error('invalid or missing DNI (--dni): 6 to 12 letters or digits');
   if (grant.required && (!person.detail || person.detail.length < 2)) throw new Error(`missing ${grant.detail}`);
   if (person.detail && person.detail.length > 120) throw new Error(`${grant.detail} is too long`);
   return person;
