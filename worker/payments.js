@@ -106,7 +106,8 @@ function validateBuyer(body) {
   if (body.website) fail('bad_request');
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (name.length < 2 || name.length > 80 || !/^\p{L}[\p{L}\p{M}' .-]*$/u.test(name)) fail('name');
+  // The venue's guest list needs given name and surname, so one word is not enough.
+  if (name.length < 2 || name.length > 80 || !/ .*\p{L}/u.test(name) || !/^\p{L}[\p{L}\p{M}' .-]*$/u.test(name)) fail('name');
   if (email.length > 120 || !/^[a-z0-9_][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) fail('email');
   if (!ROLES.includes(body.role)) fail('role');
   if (body.consent !== true) fail('consent');

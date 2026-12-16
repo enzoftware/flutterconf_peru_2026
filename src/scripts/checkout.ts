@@ -73,7 +73,7 @@ if (root) {
   let selectedBankId: string | null = null;
   try { selectedBankId = sessionStorage.getItem(`${STORAGE}-bank`); } catch { /* private mode */ }
   const messages: Record<string, string> = {
-    name: 'Revisa el nombre: usa letras, espacios, puntos o guiones.',
+    name: 'Escribe tu nombre y apellidos, como en tu DNI. Usa letras, espacios, puntos o guiones.',
     email: 'Escribe un correo válido.',
     role: 'Elige la opción que mejor te describe.',
     consent: 'Acepta el uso de tus datos para gestionar tu entrada.',
