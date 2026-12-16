@@ -16,9 +16,9 @@ import event from '../../data/event.json';
   <Floater svg={diamond('#6200EE', '#021C3F')} x="90%" y="700px" w={36} spd={-260} rot={-60} />
   <div class="wrap rgg">
     <div class="rgi">
-      <h2 data-r="pop"><Neon text={'¡Cerramos\ninscripciones!'} /></h2>
+      <h2 data-r="pop"><Neon text={'¡Venta\ncerrada!'} /></h2>
       <ul class="perks">
-        <li data-r="left">Ya no hay entradas a la venta.</li>
+        <li data-r="left"><b>Cerramos la venta</b> de entradas: ya no hay entradas disponibles.</li>
         <li data-r="left" style="--d:.06s">Gracias a todos los que <b>separaron su entrada</b>.</li>
         <li data-r="left" style="--d:.12s">¡Nos vemos el <b>sábado 19</b> en Bloom Tower!</li>
       </ul>
@@ -28,8 +28,8 @@ import event from '../../data/event.json';
       <div class="checkout-card fcard closed-card">
         <p class="checkout-state">¿Ya tienes tu entrada?</p>
         <ul class="closed-list">
-          <li>Tu <b>código de ingreso y QR</b> están en el correo que te enviamos al confirmar tu pago.</li>
-          <li>Lleva tu <b>DNI</b>: lo piden en la recepción de Bloom Tower.</li>
+          <li>Tu <b>código de ingreso y QR</b> están en el correo con el que recibiste tu entrada.</li>
+          <li>Lleva tu <b>DNI</b> para el ingreso al edificio.</li>
           <li>Abrimos a las <b>{event.start.replace(/^0/, '')}</b> en {event.address}.</li>
         </ul>
         <p class="checkout-support checkout-contact">¿No encuentras tu entrada? Escríbenos a <a href={`mailto:${event.contactEmail}`} data-ev="contact_email_click" data-ev-label="tickets_closed">{event.contactEmail}</a>.</p>
